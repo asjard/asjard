@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/asjard/asjard/v2/pkg/xprotojson"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -20,7 +20,7 @@ func UnmarshalToolArguments(req *mcpsdk.CallToolRequest, in proto.Message) error
 	if req == nil || req.Params == nil || len(req.Params.Arguments) == 0 {
 		return nil
 	}
-	return protojson.Unmarshal(req.Params.Arguments, in)
+	return xprotojson.Unmarshal(req.Params.Arguments, in)
 }
 
 // NewProtoToolResult marshals a protobuf message into an MCP tool result.
@@ -34,7 +34,7 @@ func NewProtoToolResult(out proto.Message, err error) (*mcpsdk.CallToolResult, e
 	if out == nil {
 		return result, nil
 	}
-	b, marshalErr := protojson.Marshal(out)
+	b, marshalErr := xprotojson.Marshal(out, xprotojson.MarshalOptions{})
 	if marshalErr != nil {
 		result.SetError(marshalErr)
 		return result, nil

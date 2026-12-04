@@ -1,0 +1,75 @@
+syntax = "proto3";
+
+package asjard.xprotojson.testpb;
+
+option go_package = "github.com/asjard/asjard/v2/pkg/xprotojson/internal/testpb;testpb";
+
+import "google/protobuf/timestamp.proto";
+
+enum Color {
+  COLOR_UNSPECIFIED = 0;
+  RED = 1;
+  GREEN = 2;
+}
+
+message Address {
+  string street = 1;
+  int32 zip = 2;
+}
+
+message AllTypes {
+  message Nested {
+    enum Kind {
+      KIND_UNSPECIFIED = 0;
+      KIND_A = 1;
+    }
+    Kind kind = 1;
+    message Inner {
+      int64 value = 1;
+    }
+    Inner inner = 2;
+  }
+
+  int32 i32 = 1;
+  int64 i64 = 2;
+  uint32 u32 = 3;
+  uint64 u64 = 4;
+  sint32 s32 = 5;
+  sint64 s64 = 6;
+  fixed32 f32 = 7;
+  fixed64 f64 = 8;
+  sfixed32 sf32 = 9;
+  sfixed64 sf64 = 10;
+  float fl = 11;
+  double db = 12;
+  bool flag = 13;
+  string str = 14;
+  bytes raw = 15;
+  Color color = 16;
+  Address addr = 17;
+  google.protobuf.Timestamp created_at = 18;
+  repeated string tags = 19;
+  repeated int64 ids = 20;
+  repeated Address addrs = 21;
+  repeated Color colors = 22;
+  map<string, int32> counts = 23;
+  map<int64, Address> by_id = 24;
+  map<bool, string> flags = 25;
+  optional int32 opt_i32 = 26;
+  optional string opt_str = 27;
+  optional Color opt_color = 28;
+  optional bool opt_bool = 29;
+  oneof choice {
+    string choice_str = 30;
+    int64 choice_i64 = 31;
+    Address choice_addr = 32;
+    Color choice_color = 33;
+  }
+  string camel_case_name = 34;
+  repeated bytes blobs = 35;
+  map<uint32, uint64> nums = 36;
+  AllTypes child = 37;
+  repeated float floats = 38;
+  repeated double doubles = 39;
+  Nested nested = 40;
+}

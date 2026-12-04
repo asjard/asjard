@@ -25,6 +25,10 @@ build_gen_go_rest: ## Build command protoc-gen-go-rest
 build_gen_go_validate: ## Build command protoc-gen-go-validate
 	go build -o $(GOPATH)/bin/protoc-gen-go-validate -ldflags '-w -s' ./cmd/protoc-gen-go-validate/*.go
 
+.PHONY: build_gen_go_json
+build_gen_go_json: ## Build command protoc-gen-go-json
+	go build -o $(GOPATH)/bin/protoc-gen-go-json -ldflags '-w -s' ./cmd/protoc-gen-go-json/*.go
+
 .PHONY: build_gen_go_asynq
 build_gen_go_asynq: ## Build command protoc-gen-go-rest
 	go build -o $(GOPATH)/bin/protoc-gen-go-asynq -ldflags '-w -s' ./cmd/protoc-gen-go-asynq/*.go
@@ -60,6 +64,8 @@ build_gen_go_mcp2grpc: ## Build command protoc-gen-go-mcp2grpc
 
 .PHONY: gen_proto
 gen_proto: clean ## Build protobuf
+	GEN_PROTO_GO_JSON="$(GEN_PROTO_GO_JSON)" \
+	GEN_PROTO_GO_JSON_OPT="$(GEN_PROTO_GO_JSON_OPT)" \
 	bash third_party/github.com/asjard/protobuf/build.sh
 
 .PHONY: github_workflows_dependices
@@ -80,7 +86,7 @@ test: clean gocyclo govet ## Run race-enabled core and package unit tests
 .PHONY: gocyclo
 gocyclo: ## Cyclo check
 	go install github.com/fzipp/gocyclo/cmd/gocyclo@latest
-	gocyclo -over 15 -ignore third_party/ .
+	gocyclo -over 15 -ignore 'third_party/|_json\.pb\.go$$' .
 
 .PHONY: govet
 govet: ## Static check

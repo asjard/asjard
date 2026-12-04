@@ -15,6 +15,8 @@ export GEN_PROTO_GO_REST ?= true
 export GEN_PROTO_GO_REST_GW ?= true
 export GEN_PROTO_GO_AMQP ?= true
 export GEN_PROTO_GO_VALIDATE_OPT ?= validate_enum=true
+export GEN_PROTO_GO_JSON ?= true
+export GEN_PROTO_GO_JSON_OPT ?=
 # export DEBUG ?= true
 
 -include $(BIFROST_DIR)/Makefile_build
@@ -76,6 +78,8 @@ Envs:
   GEN_PROTO_GO_AMQP_OPT      生成*_amqp.pb.go所需要的参数                   默认:                        当前:
   GEN_PROTO_GO_VALIDATE      是否根据protobuf文件生成*_validate.pb.go文件   默认: true                   当前: true
   GEN_PROTO_GO_VALIDATE_OPT  生成*_validate.pb.go文件的参数                 默认:                        当前: validate_enum=true
+  GEN_PROTO_GO_JSON          是否根据protobuf文件生成*_json.pb.go文件       默认: true                   当前: true
+  GEN_PROTO_GO_JSON_OPT      生成*_json.pb.go文件的参数                     默认:                        当前:
   GOOS                       运行环境,可选:linux,darwin,windows             默认: linux                  当前: linux
   CGO_ENABLED                是否开启CGO,可选:0,1                           默认: 0                      当前: 0
   BUILD_DIR                  编译目录                                       默认: .                      当前: .

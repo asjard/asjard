@@ -13,8 +13,8 @@ import (
 
 	"github.com/asjard/asjard/v2/core/logger"
 	"github.com/asjard/asjard/v2/core/status"
+	"github.com/asjard/asjard/v2/pkg/xprotojson"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -360,7 +360,7 @@ func (c *Context) ReadJsonBodyToEntity(entity proto.Message) error {
 	}
 	c.r.Body.Close()
 	c.r.Body = io.NopCloser(bytes.NewReader(b))
-	if err := protojson.Unmarshal(b, entity); err != nil {
+	if err := xprotojson.Unmarshal(b, entity); err != nil {
 		return status.Errorf(codes.InvalidArgument, "read body params to entity fail: %v", err)
 	}
 	return nil
