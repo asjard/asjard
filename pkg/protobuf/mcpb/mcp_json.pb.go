@@ -5,11 +5,13 @@ package mcpb
 
 import (
 	xprotojson "github.com/asjard/asjard/v2/pkg/xprotojson"
+	proto "google.golang.org/protobuf/proto"
 )
 
 var _ xprotojson.JSONCodec = (*McpTool)(nil)
 
 // AppendJSON appends the JSON encoding of x to b.
+//gocyclo:ignore
 func (x *McpTool) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error) {
 	if x == nil {
 		return append(b, "null"...), nil
@@ -27,10 +29,14 @@ func (x *McpTool) UnmarshalJSONFast(b []byte) error {
 	if err := x.DecodeJSON(d); err != nil {
 		return err
 	}
-	return d.End()
+	if err := d.End(); err != nil {
+		return err
+	}
+	return proto.CheckInitialized(x)
 }
 
 // DecodeJSON decodes the next JSON object from d into x.
+//gocyclo:ignore
 func (x *McpTool) DecodeJSON(d *xprotojson.Decoder) error {
 	return d.ReadObject(func(key string) error {
 		switch key {

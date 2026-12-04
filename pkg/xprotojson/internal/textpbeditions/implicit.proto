@@ -1,0 +1,31 @@
+// Copyright 2024 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+// Source: google.golang.org/protobuf@v1.36.12 internal/testprotos/textpbeditions/test2.proto
+// Stand-in for the edition 2023 ImplicitScalars message used by protojson's tests.
+// Written as proto3 so implicit presence matches that fixture.
+
+syntax = "proto3";
+
+package pbeditions;
+
+option go_package = "github.com/asjard/asjard/v2/pkg/xprotojson/internal/textpbeditions";
+
+message ImplicitScalars {
+  bool s_bool = 1;
+  int32 s_int32 = 2;
+  int64 s_int64 = 3;
+  uint32 s_uint32 = 4;
+  uint64 s_uint64 = 5;
+  sint32 s_sint32 = 6;
+  sint64 s_sint64 = 7;
+  fixed32 s_fixed32 = 8;
+  fixed64 s_fixed64 = 9;
+  sfixed32 s_sfixed32 = 10;
+  sfixed64 s_sfixed64 = 11;
+  float s_float = 20;
+  double s_double = 21;
+  bytes s_bytes = 14;
+  string s_string = 13;
+}

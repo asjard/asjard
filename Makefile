@@ -86,7 +86,7 @@ test: clean gocyclo govet ## Run race-enabled core and package unit tests
 .PHONY: gocyclo
 gocyclo: ## Cyclo check
 	go install github.com/fzipp/gocyclo/cmd/gocyclo@latest
-	gocyclo -over 15 -ignore 'third_party/|_json\.pb\.go$$' .
+	gocyclo -over 15 -ignore 'third_party/' .
 
 .PHONY: govet
 govet: ## Static check

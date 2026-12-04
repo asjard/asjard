@@ -5,12 +5,14 @@ package statuspb
 
 import (
 	xprotojson "github.com/asjard/asjard/v2/pkg/xprotojson"
+	proto "google.golang.org/protobuf/proto"
 	anypb "google.golang.org/protobuf/types/known/anypb"
 )
 
 var _ xprotojson.JSONCodec = (*Status)(nil)
 
 // AppendJSON appends the JSON encoding of x to b.
+//gocyclo:ignore
 func (x *Status) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error) {
 	if x == nil {
 		return append(b, "null"...), nil
@@ -94,10 +96,14 @@ func (x *Status) UnmarshalJSONFast(b []byte) error {
 	if err := x.DecodeJSON(d); err != nil {
 		return err
 	}
-	return d.End()
+	if err := d.End(); err != nil {
+		return err
+	}
+	return proto.CheckInitialized(x)
 }
 
 // DecodeJSON decodes the next JSON object from d into x.
+//gocyclo:ignore
 func (x *Status) DecodeJSON(d *xprotojson.Decoder) error {
 	seen := xprotojson.NewFieldSet(11)
 	return d.ReadObject(func(key string) error {

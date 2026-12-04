@@ -5,11 +5,13 @@ package mqpb
 
 import (
 	xprotojson "github.com/asjard/asjard/v2/pkg/xprotojson"
+	proto "google.golang.org/protobuf/proto"
 )
 
 var _ xprotojson.JSONCodec = (*MQ)(nil)
 
 // AppendJSON appends the JSON encoding of x to b.
+//gocyclo:ignore
 func (x *MQ) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error) {
 	if x == nil {
 		return append(b, "null"...), nil
@@ -162,12 +164,17 @@ func (x *MQ) UnmarshalJSONFast(b []byte) error {
 	if err := x.DecodeJSON(d); err != nil {
 		return err
 	}
-	return d.End()
+	if err := d.End(); err != nil {
+		return err
+	}
+	return proto.CheckInitialized(x)
 }
 
 // DecodeJSON decodes the next JSON object from d into x.
+//gocyclo:ignore
 func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
-	seen := xprotojson.NewFieldSet(16)
+	seen := xprotojson.NewFieldSet(20)
+	oneofs := xprotojson.NewFieldSet(2)
 	return d.ReadObject(func(key string) error {
 		switch key {
 		case "direct":
@@ -177,6 +184,9 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 			if d.TryNull() {
 				return nil
 			}
+			if err := oneofs.Mark(0, "direct"); err != nil {
+				return err
+			}
 			vvRaw, err := d.ReadString()
 			if err != nil {
 				return err
@@ -185,11 +195,14 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Exchange = &MQ_Direct{Direct: vv}
 			return nil
 		case "topic":
-			if err := seen.Mark(0, "topic"); err != nil {
+			if err := seen.Mark(1, "topic"); err != nil {
 				return err
 			}
 			if d.TryNull() {
 				return nil
+			}
+			if err := oneofs.Mark(0, "topic"); err != nil {
+				return err
 			}
 			vvRaw, err := d.ReadString()
 			if err != nil {
@@ -199,11 +212,14 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Exchange = &MQ_Topic{Topic: vv}
 			return nil
 		case "fanout":
-			if err := seen.Mark(0, "fanout"); err != nil {
+			if err := seen.Mark(2, "fanout"); err != nil {
 				return err
 			}
 			if d.TryNull() {
 				return nil
+			}
+			if err := oneofs.Mark(0, "fanout"); err != nil {
+				return err
 			}
 			vvRaw, err := d.ReadString()
 			if err != nil {
@@ -213,11 +229,14 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Exchange = &MQ_Fanout{Fanout: vv}
 			return nil
 		case "headers":
-			if err := seen.Mark(0, "headers"); err != nil {
+			if err := seen.Mark(3, "headers"); err != nil {
 				return err
 			}
 			if d.TryNull() {
 				return nil
+			}
+			if err := oneofs.Mark(0, "headers"); err != nil {
+				return err
 			}
 			vvRaw, err := d.ReadString()
 			if err != nil {
@@ -227,7 +246,7 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Exchange = &MQ_Headers{Headers: vv}
 			return nil
 		case "route":
-			if err := seen.Mark(1, "route"); err != nil {
+			if err := seen.Mark(4, "route"); err != nil {
 				return err
 			}
 			if d.TryNull() {
@@ -241,7 +260,7 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Route = vv
 			return nil
 		case "consumer":
-			if err := seen.Mark(2, "consumer"); err != nil {
+			if err := seen.Mark(5, "consumer"); err != nil {
 				return err
 			}
 			if d.TryNull() {
@@ -255,7 +274,7 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Consumer = vv
 			return nil
 		case "auto_ack", "autoAck":
-			if err := seen.Mark(3, "auto_ack"); err != nil {
+			if err := seen.Mark(6, "auto_ack"); err != nil {
 				return err
 			}
 			if d.TryNull() {
@@ -269,7 +288,7 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 			x.AutoAck = &vv
 			return nil
 		case "durable":
-			if err := seen.Mark(4, "durable"); err != nil {
+			if err := seen.Mark(7, "durable"); err != nil {
 				return err
 			}
 			if d.TryNull() {
@@ -283,7 +302,7 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Durable = &vv
 			return nil
 		case "auto_delete", "autoDelete":
-			if err := seen.Mark(5, "auto_delete"); err != nil {
+			if err := seen.Mark(8, "auto_delete"); err != nil {
 				return err
 			}
 			if d.TryNull() {
@@ -297,7 +316,7 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 			x.AutoDelete = &vv
 			return nil
 		case "exclusive":
-			if err := seen.Mark(6, "exclusive"); err != nil {
+			if err := seen.Mark(9, "exclusive"); err != nil {
 				return err
 			}
 			if d.TryNull() {
@@ -311,7 +330,7 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Exclusive = &vv
 			return nil
 		case "no_local", "noLocal":
-			if err := seen.Mark(7, "no_local"); err != nil {
+			if err := seen.Mark(10, "no_local"); err != nil {
 				return err
 			}
 			if d.TryNull() {
@@ -325,7 +344,7 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 			x.NoLocal = &vv
 			return nil
 		case "no_wait", "noWait":
-			if err := seen.Mark(8, "no_wait"); err != nil {
+			if err := seen.Mark(11, "no_wait"); err != nil {
 				return err
 			}
 			if d.TryNull() {
@@ -339,7 +358,7 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 			x.NoWait = &vv
 			return nil
 		case "internal":
-			if err := seen.Mark(9, "internal"); err != nil {
+			if err := seen.Mark(12, "internal"); err != nil {
 				return err
 			}
 			if d.TryNull() {
@@ -353,7 +372,7 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Internal = &vv
 			return nil
 		case "table":
-			if err := seen.Mark(10, "table"); err != nil {
+			if err := seen.Mark(13, "table"); err != nil {
 				return err
 			}
 			if d.TryNull() {
@@ -379,7 +398,7 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 				return nil
 			})
 		case "data_format", "dataFormat":
-			if err := seen.Mark(11, "data_format"); err != nil {
+			if err := seen.Mark(14, "data_format"); err != nil {
 				return err
 			}
 			if d.TryNull() {
@@ -393,7 +412,7 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 			x.DataFormat = vv
 			return nil
 		case "requeue":
-			if err := seen.Mark(12, "requeue"); err != nil {
+			if err := seen.Mark(15, "requeue"); err != nil {
 				return err
 			}
 			if d.TryNull() {
@@ -407,7 +426,7 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Requeue = &vv
 			return nil
 		case "queue":
-			if err := seen.Mark(13, "queue"); err != nil {
+			if err := seen.Mark(16, "queue"); err != nil {
 				return err
 			}
 			if d.TryNull() {
@@ -421,11 +440,14 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Queue = vv
 			return nil
 		case "fixed_retry", "fixedRetry":
-			if err := seen.Mark(14, "fixed_retry"); err != nil {
+			if err := seen.Mark(17, "fixed_retry"); err != nil {
 				return err
 			}
 			if d.TryNull() {
 				return nil
+			}
+			if err := oneofs.Mark(1, "fixed_retry"); err != nil {
+				return err
 			}
 			vv := new(FixedRetryPolicy)
 			if err := xprotojson.DecodeMessage(d, vv); err != nil {
@@ -434,11 +456,14 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Retry = &MQ_FixedRetry{FixedRetry: vv}
 			return nil
 		case "backoff_retry", "backoffRetry":
-			if err := seen.Mark(14, "backoff_retry"); err != nil {
+			if err := seen.Mark(18, "backoff_retry"); err != nil {
 				return err
 			}
 			if d.TryNull() {
 				return nil
+			}
+			if err := oneofs.Mark(1, "backoff_retry"); err != nil {
+				return err
 			}
 			vv := new(BackoffRetryPolicy)
 			if err := xprotojson.DecodeMessage(d, vv); err != nil {
@@ -447,7 +472,7 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Retry = &MQ_BackoffRetry{BackoffRetry: vv}
 			return nil
 		case "is_delay_task", "isDelayTask":
-			if err := seen.Mark(15, "is_delay_task"); err != nil {
+			if err := seen.Mark(19, "is_delay_task"); err != nil {
 				return err
 			}
 			if d.TryNull() {
@@ -469,6 +494,7 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 var _ xprotojson.JSONCodec = (*FixedRetryPolicy)(nil)
 
 // AppendJSON appends the JSON encoding of x to b.
+//gocyclo:ignore
 func (x *FixedRetryPolicy) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error) {
 	if x == nil {
 		return append(b, "null"...), nil
@@ -498,10 +524,14 @@ func (x *FixedRetryPolicy) UnmarshalJSONFast(b []byte) error {
 	if err := x.DecodeJSON(d); err != nil {
 		return err
 	}
-	return d.End()
+	if err := d.End(); err != nil {
+		return err
+	}
+	return proto.CheckInitialized(x)
 }
 
 // DecodeJSON decodes the next JSON object from d into x.
+//gocyclo:ignore
 func (x *FixedRetryPolicy) DecodeJSON(d *xprotojson.Decoder) error {
 	seen := xprotojson.NewFieldSet(1)
 	return d.ReadObject(func(key string) error {
@@ -534,6 +564,7 @@ func (x *FixedRetryPolicy) DecodeJSON(d *xprotojson.Decoder) error {
 var _ xprotojson.JSONCodec = (*BackoffRetryPolicy)(nil)
 
 // AppendJSON appends the JSON encoding of x to b.
+//gocyclo:ignore
 func (x *BackoffRetryPolicy) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error) {
 	if x == nil {
 		return append(b, "null"...), nil
@@ -568,10 +599,14 @@ func (x *BackoffRetryPolicy) UnmarshalJSONFast(b []byte) error {
 	if err := x.DecodeJSON(d); err != nil {
 		return err
 	}
-	return d.End()
+	if err := d.End(); err != nil {
+		return err
+	}
+	return proto.CheckInitialized(x)
 }
 
 // DecodeJSON decodes the next JSON object from d into x.
+//gocyclo:ignore
 func (x *BackoffRetryPolicy) DecodeJSON(d *xprotojson.Decoder) error {
 	seen := xprotojson.NewFieldSet(4)
 	return d.ReadObject(func(key string) error {

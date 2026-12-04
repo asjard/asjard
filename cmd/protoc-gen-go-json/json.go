@@ -70,12 +70,13 @@ func (f *fileGen) genMessage(m *protogen.Message) {
 
 func (f *fileGen) genAppendJSON(m *protogen.Message, typeName string) {
 	f.g.P("// AppendJSON appends the JSON encoding of x to b.")
+	f.g.P("//gocyclo:ignore")
 	f.g.P("func (x *", typeName, ") AppendJSON(b []byte, opts ", f.x("MarshalOptions"), ") ([]byte, error) {")
 	f.g.P("if x == nil {")
 	f.g.P("return append(b, \"null\"...), nil")
 	f.g.P("}")
 	f.g.P("var err error")
-	if len(m.Fields) > 0 {
+	if len(m.Fields) > 0 || m.Desc.ExtensionRanges().Len() > 0 {
 		f.g.P("first := true")
 	}
 	f.g.P("b = append(b, '{')")
@@ -90,6 +91,12 @@ func (f *fileGen) genAppendJSON(m *protogen.Message, typeName string) {
 			continue
 		}
 		f.encodeField(fd)
+	}
+	if m.Desc.ExtensionRanges().Len() > 0 {
+		f.g.P("b, err = ", f.x("AppendExtensions"), "(b, &first, x, opts)")
+		f.g.P("if err != nil {")
+		f.g.P("return nil, err")
+		f.g.P("}")
 	}
 
 	f.g.P("b = append(b, '}')")
@@ -106,7 +113,10 @@ func (f *fileGen) genUnmarshalJSONFast(typeName string) {
 	f.g.P("if err := x.DecodeJSON(d); err != nil {")
 	f.g.P("return err")
 	f.g.P("}")
-	f.g.P("return d.End()")
+	f.g.P("if err := d.End(); err != nil {")
+	f.g.P("return err")
+	f.g.P("}")
+	f.g.P("return ", f.g.QualifiedGoIdent(protogen.GoImportPath("google.golang.org/protobuf/proto").Ident("CheckInitialized")), "(x)")
 	f.g.P("}")
 	f.g.P()
 }
@@ -115,9 +125,18 @@ func (f *fileGen) genDecodeJSON(m *protogen.Message, typeName string) {
 	slots, n := assignSlots(m)
 
 	f.g.P("// DecodeJSON decodes the next JSON object from d into x.")
+	f.g.P("//gocyclo:ignore")
 	f.g.P("func (x *", typeName, ") DecodeJSON(d *", f.x("Decoder"), ") error {")
 	if n > 0 {
 		f.g.P("seen := ", f.x("NewFieldSet"), "(", n, ")")
+	}
+	hasExt := m.Desc.ExtensionRanges().Len() > 0
+	if hasExt {
+		f.g.P("extSeen := map[int32]struct{}{}")
+	}
+	oSlots := oneofSlots(m)
+	if len(oSlots) > 0 {
+		f.g.P("oneofs := ", f.x("NewFieldSet"), "(", len(oSlots), ")")
 	}
 	f.g.P("return d.ReadObject(func(key string) error {")
 	f.g.P("switch key {")
@@ -127,6 +146,11 @@ func (f *fileGen) genDecodeJSON(m *protogen.Message, typeName string) {
 	}
 
 	f.g.P("default:")
+	if hasExt {
+		f.g.P("if err := ", f.x("DecodeExtension"), "(d, x, key, extSeen); err != ", f.x("ErrNotExtension"), " {")
+		f.g.P("return err")
+		f.g.P("}")
+	}
 	f.g.P("return ", f.x("UnknownField"), "(key)")
 	f.g.P("}")
 	f.g.P("})")
@@ -170,7 +194,7 @@ func (f *fileGen) encodeField(fd *protogen.Field) {
 		f.g.P("if i > 0 {")
 		f.g.P("b = append(b, ',')")
 		f.g.P("}")
-		f.encodeElem(elemOf(fd), "v")
+		f.encodeMaybeNilMessage(fd, "v")
 		f.g.P("}")
 		f.g.P("b = append(b, ']')")
 		f.g.P("}")
@@ -184,7 +208,7 @@ func (f *fileGen) encodeField(fd *protogen.Field) {
 		f.g.P("mfirst := true")
 		f.g.P("for k, v := range ", field, " {")
 		f.encodeMapKey(key.Desc.Kind(), "k")
-		f.encodeElem(elemOf(val), "v")
+		f.encodeMaybeNilMessage(val, "v")
 		f.g.P("}")
 		f.g.P("b = append(b, '}')")
 		f.g.P("}")
@@ -200,10 +224,22 @@ func (f *fileGen) encodeField(fd *protogen.Field) {
 		f.g.P("}")
 
 	case fd.Desc.HasPresence():
-		// Unset proto3 optional scalars are omitted, even with EmitUnpopulated.
+		// proto3 optional fields are omitted when unset. proto2 optional and
+		// required fields are emitted as their default when EmitUnpopulated is set.
+		// Optional bytes are a non-nil slice, not a pointer.
+		value := "*" + field
+		if fd.Desc.Kind() == protoreflect.BytesKind {
+			value = field
+		}
 		f.g.P("if ", field, " != nil {")
 		f.g.P(nameStmt)
-		f.encodeElem(elemOf(fd), "*"+field)
+		f.encodeElem(elemOf(fd), value)
+		if !isProto3Optional(fd) {
+			// Unset proto2 fields are JSON null when EmitUnpopulated is set.
+			f.g.P("} else if opts.EmitUnpopulated {")
+			f.g.P(nameStmt)
+			f.g.P("b = append(b, \"null\"...)")
+		}
 		f.g.P("}")
 
 	default:
@@ -213,6 +249,22 @@ func (f *fileGen) encodeField(fd *protogen.Field) {
 		f.encodeElem(el, field)
 		f.g.P("}")
 	}
+}
+
+// encodeMaybeNilMessage encodes expr. A nil message or group is an empty message, as protojson does for list and map values.
+func (f *fileGen) encodeMaybeNilMessage(fd *protogen.Field, expr string) {
+	if fd.Message == nil {
+		f.encodeElem(elemOf(fd), expr)
+		return
+	}
+	f.g.P("if ", expr, " == nil {")
+	f.g.P("b, err = ", f.x("AppendMessage"), "(b, new(", f.g.QualifiedGoIdent(fd.Message.GoIdent), "), opts)")
+	f.g.P("} else {")
+	f.encodeElem(elemOf(fd), expr)
+	f.g.P("}")
+	f.g.P("if err != nil {")
+	f.g.P("return nil, err")
+	f.g.P("}")
 }
 
 // encodeElem writes the statement that appends the JSON value of expr to b.
@@ -239,9 +291,11 @@ func (f *fileGen) encodeElem(el elem, expr string) {
 		f.g.P("}")
 	case k == protoreflect.BytesKind:
 		f.g.P("b = ", f.x("AppendBytes"), "(b, ", expr, ")")
+	case k == protoreflect.EnumKind && el.enum.Desc.FullName() == "google.protobuf.NullValue":
+		f.g.P("b = append(b, \"null\"...)")
 	case k == protoreflect.EnumKind:
 		f.g.P("b = ", f.x("AppendEnum"), "(b, int32(", expr, "), ", f.enumName(el.enum, "_name"), ")")
-	case k == protoreflect.MessageKind:
+	case k == protoreflect.MessageKind || k == protoreflect.GroupKind:
 		f.g.P("b, err = ", f.x("AppendMessage"), "(b, ", expr, ", opts)")
 		f.g.P("if err != nil {")
 		f.g.P("return nil, err")
@@ -270,23 +324,23 @@ func (f *fileGen) encodeMapKey(k protoreflect.Kind, expr string) {
 // so that setting two members is rejected. It returns the slots and their number.
 func assignSlots(m *protogen.Message) (map[*protogen.Field]int, int) {
 	slots := map[*protogen.Field]int{}
-	oneofSlots := map[*protogen.Oneof]int{}
-	n := 0
+	for i, fd := range m.Fields {
+		slots[fd] = i
+	}
+	return slots, len(m.Fields)
+}
+
+// oneofSlots numbers the real oneofs. A oneof is marked only when a member has a non-null value.
+func oneofSlots(m *protogen.Message) map[*protogen.Oneof]int {
+	slots := map[*protogen.Oneof]int{}
 	for _, fd := range m.Fields {
 		if isOneofMember(fd) {
-			slot, ok := oneofSlots[fd.Oneof]
-			if !ok {
-				slot = n
-				n++
-				oneofSlots[fd.Oneof] = slot
+			if _, ok := slots[fd.Oneof]; !ok {
+				slots[fd.Oneof] = len(slots)
 			}
-			slots[fd] = slot
-			continue
 		}
-		slots[fd] = n
-		n++
 	}
-	return slots, n
+	return slots
 }
 
 // decodeCase writes the switch case that decodes one field, or one oneof member.
@@ -301,9 +355,16 @@ func (f *fileGen) decodeCase(m *protogen.Message, fd *protogen.Field, slot int) 
 	// null is treated as an unset field, except for google.protobuf.Value which
 	// represents null itself.
 	isValue := fd.Message != nil && fd.Message.Desc.FullName() == "google.protobuf.Value"
-	if !isValue {
+	isNullValue := fd.Enum != nil && fd.Enum.Desc.FullName() == "google.protobuf.NullValue"
+	if !isValue && !isNullValue {
 		f.g.P("if d.TryNull() {")
 		f.g.P("return nil")
+		f.g.P("}")
+	}
+	if isOneofMember(fd) {
+		// Null does not select the oneof. A second non-null member does.
+		f.g.P("if err := oneofs.Mark(", oneofSlots(m)[fd.Oneof], ", ", fmt.Sprintf("%q", string(fd.Desc.Name())), "); err != nil {")
+		f.g.P("return err")
 		f.g.P("}")
 	}
 
@@ -348,7 +409,15 @@ func (f *fileGen) decodeCase(m *protogen.Message, fd *protogen.Field, slot int) 
 
 	case fd.Desc.HasPresence():
 		f.decodeElem("vv", elemOf(fd))
-		f.g.P(field, " = &vv")
+		if fd.Desc.Kind() == protoreflect.BytesKind {
+			// A present empty bytes value is an empty slice. nil means unset.
+			f.g.P("if vv == nil {")
+			f.g.P("vv = []byte{}")
+			f.g.P("}")
+			f.g.P(field, " = vv")
+		} else {
+			f.g.P(field, " = &vv")
+		}
 		f.g.P("return nil")
 
 	default:
@@ -361,7 +430,7 @@ func (f *fileGen) decodeCase(m *protogen.Message, fd *protogen.Field, slot int) 
 // checkNullElement rejects null list and map elements. Null is meaningful for
 // google.protobuf.Value and google.protobuf.NullValue, so those are not checked.
 func (f *fileGen) checkNullElement(el elem) {
-	if el.kind == protoreflect.MessageKind && el.msg.Desc.FullName() == "google.protobuf.Value" {
+	if (el.kind == protoreflect.MessageKind || el.kind == protoreflect.GroupKind) && el.msg.Desc.FullName() == "google.protobuf.Value" {
 		return
 	}
 	if el.kind == protoreflect.EnumKind && el.enum.Desc.FullName() == "google.protobuf.NullValue" {
@@ -376,7 +445,7 @@ func (f *fileGen) checkNullElement(el elem) {
 // The decoded value is assigned to a temporary first when a conversion is needed.
 func (f *fileGen) decodeElem(dst string, el elem) {
 	switch {
-	case el.kind == protoreflect.MessageKind:
+	case el.kind == protoreflect.MessageKind || el.kind == protoreflect.GroupKind:
 		f.g.P(dst, " := new(", f.g.QualifiedGoIdent(el.msg.GoIdent), ")")
 		f.g.P("if err := ", f.x("DecodeMessage"), "(d, ", dst, "); err != nil {")
 		f.g.P("return err")
@@ -423,7 +492,7 @@ func (f *fileGen) decodeKeyWith(parse string) {
 
 func (f *fileGen) nameStmt(fd *protogen.Field) string {
 	return fmt.Sprintf("b = %s(b, &first, opts.UseProtoNames, %q, %q)",
-		f.x("AppendName"), string(fd.Desc.Name()), fd.Desc.JSONName())
+		f.x("AppendName"), fd.Desc.TextName(), fd.Desc.JSONName())
 }
 
 func (f *fileGen) wrapperName(m *protogen.Message, fd *protogen.Field) string {
@@ -448,9 +517,15 @@ func isOneofMember(fd *protogen.Field) bool {
 	return fd.Oneof != nil && !fd.Oneof.Desc.IsSynthetic()
 }
 
-// caseLabels returns the switch labels matching a field by proto name and json name.
+// isProto3Optional reports proto3 optional fields, which protojson omits when unset.
+func isProto3Optional(fd *protogen.Field) bool {
+	return fd.Oneof != nil && fd.Oneof.Desc.IsSynthetic()
+}
+
+// caseLabels returns the switch labels matching a field by text name and json name.
+// Groups use the CamelCase group name for both.
 func caseLabels(fd *protogen.Field) string {
-	protoName := string(fd.Desc.Name())
+	protoName := fd.Desc.TextName()
 	jsonName := fd.Desc.JSONName()
 	if protoName == jsonName {
 		return fmt.Sprintf("%q", protoName)

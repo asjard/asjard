@@ -5,11 +5,13 @@ package rest
 
 import (
 	xprotojson "github.com/asjard/asjard/v2/pkg/xprotojson"
+	proto "google.golang.org/protobuf/proto"
 )
 
 var _ xprotojson.JSONCodec = (*RouteInfo)(nil)
 
 // AppendJSON appends the JSON encoding of x to b.
+//gocyclo:ignore
 func (x *RouteInfo) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error) {
 	if x == nil {
 		return append(b, "null"...), nil
@@ -24,7 +26,14 @@ func (x *RouteInfo) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte
 			if i > 0 {
 				b = append(b, ',')
 			}
-			b, err = xprotojson.AppendMessage(b, v, opts)
+			if v == nil {
+				b, err = xprotojson.AppendMessage(b, new(RouteInfo_Node), opts)
+			} else {
+				b, err = xprotojson.AppendMessage(b, v, opts)
+				if err != nil {
+					return nil, err
+				}
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -42,10 +51,14 @@ func (x *RouteInfo) UnmarshalJSONFast(b []byte) error {
 	if err := x.DecodeJSON(d); err != nil {
 		return err
 	}
-	return d.End()
+	if err := d.End(); err != nil {
+		return err
+	}
+	return proto.CheckInitialized(x)
 }
 
 // DecodeJSON decodes the next JSON object from d into x.
+//gocyclo:ignore
 func (x *RouteInfo) DecodeJSON(d *xprotojson.Decoder) error {
 	seen := xprotojson.NewFieldSet(1)
 	return d.ReadObject(func(key string) error {
@@ -77,6 +90,7 @@ func (x *RouteInfo) DecodeJSON(d *xprotojson.Decoder) error {
 var _ xprotojson.JSONCodec = (*RouteInfo_Node)(nil)
 
 // AppendJSON appends the JSON encoding of x to b.
+//gocyclo:ignore
 func (x *RouteInfo_Node) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error) {
 	if x == nil {
 		return append(b, "null"...), nil
@@ -105,7 +119,14 @@ func (x *RouteInfo_Node) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([
 			if i > 0 {
 				b = append(b, ',')
 			}
-			b, err = xprotojson.AppendMessage(b, v, opts)
+			if v == nil {
+				b, err = xprotojson.AppendMessage(b, new(RouteInfo_Node), opts)
+			} else {
+				b, err = xprotojson.AppendMessage(b, v, opts)
+				if err != nil {
+					return nil, err
+				}
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -123,10 +144,14 @@ func (x *RouteInfo_Node) UnmarshalJSONFast(b []byte) error {
 	if err := x.DecodeJSON(d); err != nil {
 		return err
 	}
-	return d.End()
+	if err := d.End(); err != nil {
+		return err
+	}
+	return proto.CheckInitialized(x)
 }
 
 // DecodeJSON decodes the next JSON object from d into x.
+//gocyclo:ignore
 func (x *RouteInfo_Node) DecodeJSON(d *xprotojson.Decoder) error {
 	seen := xprotojson.NewFieldSet(3)
 	return d.ReadObject(func(key string) error {
@@ -186,6 +211,7 @@ func (x *RouteInfo_Node) DecodeJSON(d *xprotojson.Decoder) error {
 var _ xprotojson.JSONCodec = (*RouteList)(nil)
 
 // AppendJSON appends the JSON encoding of x to b.
+//gocyclo:ignore
 func (x *RouteList) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error) {
 	if x == nil {
 		return append(b, "null"...), nil
@@ -218,10 +244,14 @@ func (x *RouteList) UnmarshalJSONFast(b []byte) error {
 	if err := x.DecodeJSON(d); err != nil {
 		return err
 	}
-	return d.End()
+	if err := d.End(); err != nil {
+		return err
+	}
+	return proto.CheckInitialized(x)
 }
 
 // DecodeJSON decodes the next JSON object from d into x.
+//gocyclo:ignore
 func (x *RouteList) DecodeJSON(d *xprotojson.Decoder) error {
 	seen := xprotojson.NewFieldSet(1)
 	return d.ReadObject(func(key string) error {

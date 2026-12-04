@@ -5,11 +5,13 @@ package httppb
 
 import (
 	xprotojson "github.com/asjard/asjard/v2/pkg/xprotojson"
+	proto "google.golang.org/protobuf/proto"
 )
 
 var _ xprotojson.JSONCodec = (*Http)(nil)
 
 // AppendJSON appends the JSON encoding of x to b.
+//gocyclo:ignore
 func (x *Http) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error) {
 	if x == nil {
 		return append(b, "null"...), nil
@@ -107,12 +109,17 @@ func (x *Http) UnmarshalJSONFast(b []byte) error {
 	if err := x.DecodeJSON(d); err != nil {
 		return err
 	}
-	return d.End()
+	if err := d.End(); err != nil {
+		return err
+	}
+	return proto.CheckInitialized(x)
 }
 
 // DecodeJSON decodes the next JSON object from d into x.
+//gocyclo:ignore
 func (x *Http) DecodeJSON(d *xprotojson.Decoder) error {
-	seen := xprotojson.NewFieldSet(6)
+	seen := xprotojson.NewFieldSet(12)
+	oneofs := xprotojson.NewFieldSet(1)
 	return d.ReadObject(func(key string) error {
 		switch key {
 		case "get":
@@ -122,6 +129,9 @@ func (x *Http) DecodeJSON(d *xprotojson.Decoder) error {
 			if d.TryNull() {
 				return nil
 			}
+			if err := oneofs.Mark(0, "get"); err != nil {
+				return err
+			}
 			vvRaw, err := d.ReadString()
 			if err != nil {
 				return err
@@ -130,11 +140,14 @@ func (x *Http) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Pattern = &Http_Get{Get: vv}
 			return nil
 		case "put":
-			if err := seen.Mark(0, "put"); err != nil {
+			if err := seen.Mark(1, "put"); err != nil {
 				return err
 			}
 			if d.TryNull() {
 				return nil
+			}
+			if err := oneofs.Mark(0, "put"); err != nil {
+				return err
 			}
 			vvRaw, err := d.ReadString()
 			if err != nil {
@@ -144,11 +157,14 @@ func (x *Http) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Pattern = &Http_Put{Put: vv}
 			return nil
 		case "post":
-			if err := seen.Mark(0, "post"); err != nil {
+			if err := seen.Mark(2, "post"); err != nil {
 				return err
 			}
 			if d.TryNull() {
 				return nil
+			}
+			if err := oneofs.Mark(0, "post"); err != nil {
+				return err
 			}
 			vvRaw, err := d.ReadString()
 			if err != nil {
@@ -158,11 +174,14 @@ func (x *Http) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Pattern = &Http_Post{Post: vv}
 			return nil
 		case "delete":
-			if err := seen.Mark(0, "delete"); err != nil {
+			if err := seen.Mark(3, "delete"); err != nil {
 				return err
 			}
 			if d.TryNull() {
 				return nil
+			}
+			if err := oneofs.Mark(0, "delete"); err != nil {
+				return err
 			}
 			vvRaw, err := d.ReadString()
 			if err != nil {
@@ -172,11 +191,14 @@ func (x *Http) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Pattern = &Http_Delete{Delete: vv}
 			return nil
 		case "patch":
-			if err := seen.Mark(0, "patch"); err != nil {
+			if err := seen.Mark(4, "patch"); err != nil {
 				return err
 			}
 			if d.TryNull() {
 				return nil
+			}
+			if err := oneofs.Mark(0, "patch"); err != nil {
+				return err
 			}
 			vvRaw, err := d.ReadString()
 			if err != nil {
@@ -186,11 +208,14 @@ func (x *Http) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Pattern = &Http_Patch{Patch: vv}
 			return nil
 		case "head":
-			if err := seen.Mark(0, "head"); err != nil {
+			if err := seen.Mark(5, "head"); err != nil {
 				return err
 			}
 			if d.TryNull() {
 				return nil
+			}
+			if err := oneofs.Mark(0, "head"); err != nil {
+				return err
 			}
 			vvRaw, err := d.ReadString()
 			if err != nil {
@@ -200,11 +225,14 @@ func (x *Http) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Pattern = &Http_Head{Head: vv}
 			return nil
 		case "options":
-			if err := seen.Mark(0, "options"); err != nil {
+			if err := seen.Mark(6, "options"); err != nil {
 				return err
 			}
 			if d.TryNull() {
 				return nil
+			}
+			if err := oneofs.Mark(0, "options"); err != nil {
+				return err
 			}
 			vvRaw, err := d.ReadString()
 			if err != nil {
@@ -214,7 +242,7 @@ func (x *Http) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Pattern = &Http_Options{Options: vv}
 			return nil
 		case "api":
-			if err := seen.Mark(1, "api"); err != nil {
+			if err := seen.Mark(7, "api"); err != nil {
 				return err
 			}
 			if d.TryNull() {
@@ -228,7 +256,7 @@ func (x *Http) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Api = vv
 			return nil
 		case "version":
-			if err := seen.Mark(2, "version"); err != nil {
+			if err := seen.Mark(8, "version"); err != nil {
 				return err
 			}
 			if d.TryNull() {
@@ -242,7 +270,7 @@ func (x *Http) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Version = vv
 			return nil
 		case "group":
-			if err := seen.Mark(3, "group"); err != nil {
+			if err := seen.Mark(9, "group"); err != nil {
 				return err
 			}
 			if d.TryNull() {
@@ -256,7 +284,7 @@ func (x *Http) DecodeJSON(d *xprotojson.Decoder) error {
 			x.Group = vv
 			return nil
 		case "writer_name", "writerName":
-			if err := seen.Mark(4, "writer_name"); err != nil {
+			if err := seen.Mark(10, "writer_name"); err != nil {
 				return err
 			}
 			if d.TryNull() {
@@ -270,7 +298,7 @@ func (x *Http) DecodeJSON(d *xprotojson.Decoder) error {
 			x.WriterName = vv
 			return nil
 		case "desc":
-			if err := seen.Mark(5, "desc"); err != nil {
+			if err := seen.Mark(11, "desc"); err != nil {
 				return err
 			}
 			if d.TryNull() {

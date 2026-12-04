@@ -50,7 +50,7 @@ func NewFieldSet(n int) *FieldSet {
 func (s *FieldSet) Mark(slot int, name string) error {
 	word, bit := slot/64, uint64(1)<<(slot%64)
 	if s.bits[word]&bit != 0 {
-		return fmt.Errorf("xprotojson: duplicate field %q", name)
+		return fmt.Errorf("duplicate field %q", name)
 	}
 	s.bits[word] |= bit
 	return nil
@@ -59,18 +59,18 @@ func (s *FieldSet) Mark(slot int, name string) error {
 // CheckMapKey returns an error if key is already present in m.
 func CheckMapKey[K comparable, V any](m map[K]V, key K) error {
 	if _, ok := m[key]; ok {
-		return fmt.Errorf("xprotojson: duplicate map key %v", key)
+		return fmt.Errorf("duplicate map key %v", key)
 	}
 	return nil
 }
 
 // ErrNullElement is returned for null list and map elements, which protojson does not accept
 // except for google.protobuf.Value and google.protobuf.NullValue.
-var ErrNullElement = errors.New("xprotojson: null is not a valid list or map element")
+var ErrNullElement = errors.New("null is not a valid list or map element")
 
 // UnknownField returns the error used for object keys that match no field.
 func UnknownField(key string) error {
-	return fmt.Errorf("xprotojson: unknown field %q", key)
+	return fmt.Errorf("unknown field %q", key)
 }
 
 // TryNull consumes the next value if it is null and reports whether it did.
@@ -283,12 +283,12 @@ func ParseBoolKey(s string) (bool, error) {
 	case "false":
 		return false, nil
 	}
-	return false, fmt.Errorf("xprotojson: invalid bool map key %q", s)
+	return false, fmt.Errorf("invalid bool map key %q", s)
 }
 
 func keyError(s string, err error) error {
 	if err != nil {
-		return fmt.Errorf("xprotojson: invalid map key %q: %w", s, err)
+		return fmt.Errorf("invalid map key %q: %w", s, err)
 	}
 	return nil
 }
@@ -301,10 +301,11 @@ func (d *Decoder) readInt(bitSize int) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	if !isIntegerLiteral(tok) {
+	canon, ok := canonicalInteger(tok)
+	if !ok {
 		return 0, d.errorf("invalid int%d value %q", bitSize, tok)
 	}
-	v, err := strconv.ParseInt(tok, 10, bitSize)
+	v, err := strconv.ParseInt(canon, 10, bitSize)
 	if err != nil {
 		return 0, d.errorf("invalid int%d value %q", bitSize, tok)
 	}
@@ -319,10 +320,11 @@ func (d *Decoder) readUint(bitSize int) (uint64, error) {
 	if err != nil {
 		return 0, err
 	}
-	if !isIntegerLiteral(tok) {
+	canon, ok := canonicalInteger(tok)
+	if !ok {
 		return 0, d.errorf("invalid uint%d value %q", bitSize, tok)
 	}
-	v, err := strconv.ParseUint(tok, 10, bitSize)
+	v, err := strconv.ParseUint(canon, 10, bitSize)
 	if err != nil {
 		return 0, d.errorf("invalid uint%d value %q", bitSize, tok)
 	}
@@ -426,30 +428,6 @@ func scanRequiredDigits(data []byte, i int) int {
 		return -1
 	}
 	return next
-}
-
-// isIntegerLiteral reports whether s is an integer written with the JSON grammar:
-// an optional minus sign, then either 0 or a non-zero digit followed by digits.
-func isIntegerLiteral(s string) bool {
-	i := 0
-	if i < len(s) && s[i] == '-' {
-		i++
-	}
-	if i >= len(s) {
-		return false
-	}
-	if s[i] == '0' {
-		return i+1 == len(s)
-	}
-	if s[i] < '1' || s[i] > '9' {
-		return false
-	}
-	for i++; i < len(s); i++ {
-		if s[i] < '0' || s[i] > '9' {
-			return false
-		}
-	}
-	return true
 }
 
 // skipDigits returns the index after the run of decimal digits starting at i.
@@ -673,5 +651,5 @@ func (d *Decoder) expect(c byte) error {
 }
 
 func (d *Decoder) errorf(format string, args ...any) error {
-	return fmt.Errorf("xprotojson: %s at offset %d", fmt.Sprintf(format, args...), d.pos)
+	return fmt.Errorf("%s at offset %d", fmt.Sprintf(format, args...), d.pos)
 }

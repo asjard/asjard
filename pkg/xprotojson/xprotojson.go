@@ -36,7 +36,13 @@ type jsonDecoder interface {
 }
 
 // Marshal returns the JSON encoding of m.
+// It rejects messages that do not have their required fields set, as protojson does.
 func Marshal(m proto.Message, opts MarshalOptions) ([]byte, error) {
+	if m != nil && m.ProtoReflect().IsValid() {
+		if err := proto.CheckInitialized(m); err != nil {
+			return nil, err
+		}
+	}
 	return AppendMessage(nil, m, opts)
 }
 

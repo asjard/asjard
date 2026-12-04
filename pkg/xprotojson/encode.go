@@ -10,7 +10,7 @@ import (
 
 const hexDigits = "0123456789abcdef"
 
-var errInvalidUTF8 = errors.New("xprotojson: invalid UTF-8 in string")
+var errInvalidUTF8 = errors.New("invalid UTF-8 in string")
 
 // AppendName appends the object key for a message field, preceded by a comma
 // unless it is the first key. The name is chosen according to useProtoNames.
