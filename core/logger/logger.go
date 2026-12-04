@@ -88,6 +88,10 @@ var DefaultConfig = Config{
 			{Name: "address"},
 			{Name: "postal_code"},
 			{Name: "postalCode"},
+			{Name: "aesKey"},
+			{Name: "aes_key"},
+			{Name: "aesIv"},
+			{Name: "aes_iv"},
 		},
 	},
 }
