@@ -5,12 +5,12 @@ package requestpb
 
 import (
 	xprotojson "github.com/asjard/asjard/v2/pkg/xprotojson"
-	proto "google.golang.org/protobuf/proto"
 )
 
 var _ xprotojson.JSONCodec = (*ReqWithPage)(nil)
 
 // AppendJSON appends the JSON encoding of x to b.
+//
 //gocyclo:ignore
 func (x *ReqWithPage) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error) {
 	if x == nil {
@@ -48,22 +48,22 @@ func (x *ReqWithPage) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]by
 // UnmarshalJSONFast resets x and decodes the JSON in b into it.
 func (x *ReqWithPage) UnmarshalJSONFast(b []byte) error {
 	x.Reset()
-	d := xprotojson.NewDecoder(b)
-	if err := x.DecodeJSON(d); err != nil {
+	var d xprotojson.Decoder
+	d.Reset(b)
+	if err := x.DecodeJSON(&d); err != nil {
 		return err
 	}
-	if err := d.End(); err != nil {
-		return err
-	}
-	return proto.CheckInitialized(x)
+	return d.End()
 }
 
 // DecodeJSON decodes the next JSON object from d into x.
+//
 //gocyclo:ignore
 func (x *ReqWithPage) DecodeJSON(d *xprotojson.Decoder) error {
-	seen := xprotojson.NewFieldSet(4)
-	return d.ReadObject(func(key string) error {
-		switch key {
+	var seen xprotojson.FieldSet
+	seen.Init(4)
+	return d.ReadObject(func(key []byte) error {
+		switch string(key) {
 		case "page":
 			if err := seen.Mark(0, "page"); err != nil {
 				return err
@@ -129,6 +129,7 @@ func (x *ReqWithPage) DecodeJSON(d *xprotojson.Decoder) error {
 var _ xprotojson.JSONCodec = (*ReqWithId)(nil)
 
 // AppendJSON appends the JSON encoding of x to b.
+//
 //gocyclo:ignore
 func (x *ReqWithId) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error) {
 	if x == nil {
@@ -148,22 +149,22 @@ func (x *ReqWithId) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte
 // UnmarshalJSONFast resets x and decodes the JSON in b into it.
 func (x *ReqWithId) UnmarshalJSONFast(b []byte) error {
 	x.Reset()
-	d := xprotojson.NewDecoder(b)
-	if err := x.DecodeJSON(d); err != nil {
+	var d xprotojson.Decoder
+	d.Reset(b)
+	if err := x.DecodeJSON(&d); err != nil {
 		return err
 	}
-	if err := d.End(); err != nil {
-		return err
-	}
-	return proto.CheckInitialized(x)
+	return d.End()
 }
 
 // DecodeJSON decodes the next JSON object from d into x.
+//
 //gocyclo:ignore
 func (x *ReqWithId) DecodeJSON(d *xprotojson.Decoder) error {
-	seen := xprotojson.NewFieldSet(1)
-	return d.ReadObject(func(key string) error {
-		switch key {
+	var seen xprotojson.FieldSet
+	seen.Init(1)
+	return d.ReadObject(func(key []byte) error {
+		switch string(key) {
 		case "id":
 			if err := seen.Mark(0, "id"); err != nil {
 				return err
@@ -187,6 +188,7 @@ func (x *ReqWithId) DecodeJSON(d *xprotojson.Decoder) error {
 var _ xprotojson.JSONCodec = (*Empty)(nil)
 
 // AppendJSON appends the JSON encoding of x to b.
+//
 //gocyclo:ignore
 func (x *Empty) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error) {
 	if x == nil {
@@ -201,21 +203,20 @@ func (x *Empty) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, er
 // UnmarshalJSONFast resets x and decodes the JSON in b into it.
 func (x *Empty) UnmarshalJSONFast(b []byte) error {
 	x.Reset()
-	d := xprotojson.NewDecoder(b)
-	if err := x.DecodeJSON(d); err != nil {
+	var d xprotojson.Decoder
+	d.Reset(b)
+	if err := x.DecodeJSON(&d); err != nil {
 		return err
 	}
-	if err := d.End(); err != nil {
-		return err
-	}
-	return proto.CheckInitialized(x)
+	return d.End()
 }
 
 // DecodeJSON decodes the next JSON object from d into x.
+//
 //gocyclo:ignore
 func (x *Empty) DecodeJSON(d *xprotojson.Decoder) error {
-	return d.ReadObject(func(key string) error {
-		switch key {
+	return d.ReadObject(func(key []byte) error {
+		switch string(key) {
 		default:
 			return xprotojson.UnknownField(key)
 		}

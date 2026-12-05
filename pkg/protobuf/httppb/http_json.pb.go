@@ -5,12 +5,12 @@ package httppb
 
 import (
 	xprotojson "github.com/asjard/asjard/v2/pkg/xprotojson"
-	proto "google.golang.org/protobuf/proto"
 )
 
 var _ xprotojson.JSONCodec = (*Http)(nil)
 
 // AppendJSON appends the JSON encoding of x to b.
+//
 //gocyclo:ignore
 func (x *Http) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error) {
 	if x == nil {
@@ -105,23 +105,24 @@ func (x *Http) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, err
 // UnmarshalJSONFast resets x and decodes the JSON in b into it.
 func (x *Http) UnmarshalJSONFast(b []byte) error {
 	x.Reset()
-	d := xprotojson.NewDecoder(b)
-	if err := x.DecodeJSON(d); err != nil {
+	var d xprotojson.Decoder
+	d.Reset(b)
+	if err := x.DecodeJSON(&d); err != nil {
 		return err
 	}
-	if err := d.End(); err != nil {
-		return err
-	}
-	return proto.CheckInitialized(x)
+	return d.End()
 }
 
 // DecodeJSON decodes the next JSON object from d into x.
+//
 //gocyclo:ignore
 func (x *Http) DecodeJSON(d *xprotojson.Decoder) error {
-	seen := xprotojson.NewFieldSet(12)
-	oneofs := xprotojson.NewFieldSet(1)
-	return d.ReadObject(func(key string) error {
-		switch key {
+	var seen xprotojson.FieldSet
+	seen.Init(12)
+	var oneofs xprotojson.FieldSet
+	oneofs.Init(1)
+	return d.ReadObject(func(key []byte) error {
+		switch string(key) {
 		case "get":
 			if err := seen.Mark(0, "get"); err != nil {
 				return err

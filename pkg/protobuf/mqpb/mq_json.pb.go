@@ -5,12 +5,12 @@ package mqpb
 
 import (
 	xprotojson "github.com/asjard/asjard/v2/pkg/xprotojson"
-	proto "google.golang.org/protobuf/proto"
 )
 
 var _ xprotojson.JSONCodec = (*MQ)(nil)
 
 // AppendJSON appends the JSON encoding of x to b.
+//
 //gocyclo:ignore
 func (x *MQ) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error) {
 	if x == nil {
@@ -125,9 +125,9 @@ func (x *MQ) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error
 	case *MQ_FixedRetry:
 		b = xprotojson.AppendName(b, &first, opts.UseProtoNames, "fixed_retry", "fixedRetry")
 		if v.FixedRetry == nil {
-			b, err = xprotojson.AppendMessage(b, new(FixedRetryPolicy), opts)
+			b, err = new(FixedRetryPolicy).AppendJSON(b, opts)
 		} else {
-			b, err = xprotojson.AppendMessage(b, v.FixedRetry, opts)
+			b, err = v.FixedRetry.AppendJSON(b, opts)
 			if err != nil {
 				return nil, err
 			}
@@ -138,9 +138,9 @@ func (x *MQ) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error
 	case *MQ_BackoffRetry:
 		b = xprotojson.AppendName(b, &first, opts.UseProtoNames, "backoff_retry", "backoffRetry")
 		if v.BackoffRetry == nil {
-			b, err = xprotojson.AppendMessage(b, new(BackoffRetryPolicy), opts)
+			b, err = new(BackoffRetryPolicy).AppendJSON(b, opts)
 		} else {
-			b, err = xprotojson.AppendMessage(b, v.BackoffRetry, opts)
+			b, err = v.BackoffRetry.AppendJSON(b, opts)
 			if err != nil {
 				return nil, err
 			}
@@ -160,23 +160,24 @@ func (x *MQ) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error
 // UnmarshalJSONFast resets x and decodes the JSON in b into it.
 func (x *MQ) UnmarshalJSONFast(b []byte) error {
 	x.Reset()
-	d := xprotojson.NewDecoder(b)
-	if err := x.DecodeJSON(d); err != nil {
+	var d xprotojson.Decoder
+	d.Reset(b)
+	if err := x.DecodeJSON(&d); err != nil {
 		return err
 	}
-	if err := d.End(); err != nil {
-		return err
-	}
-	return proto.CheckInitialized(x)
+	return d.End()
 }
 
 // DecodeJSON decodes the next JSON object from d into x.
+//
 //gocyclo:ignore
 func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
-	seen := xprotojson.NewFieldSet(20)
-	oneofs := xprotojson.NewFieldSet(2)
-	return d.ReadObject(func(key string) error {
-		switch key {
+	var seen xprotojson.FieldSet
+	seen.Init(20)
+	var oneofs xprotojson.FieldSet
+	oneofs.Init(2)
+	return d.ReadObject(func(key []byte) error {
+		switch string(key) {
 		case "direct":
 			if err := seen.Mark(0, "direct"); err != nil {
 				return err
@@ -378,8 +379,8 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 			if d.TryNull() {
 				return nil
 			}
-			return d.ReadObject(func(k string) error {
-				kk := k
+			return d.ReadObject(func(k []byte) error {
+				kk := string(k)
 				if d.TryNull() {
 					return xprotojson.ErrNullElement
 				}
@@ -450,7 +451,7 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 				return err
 			}
 			vv := new(FixedRetryPolicy)
-			if err := xprotojson.DecodeMessage(d, vv); err != nil {
+			if err := vv.DecodeJSON(d); err != nil {
 				return err
 			}
 			x.Retry = &MQ_FixedRetry{FixedRetry: vv}
@@ -466,7 +467,7 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 				return err
 			}
 			vv := new(BackoffRetryPolicy)
-			if err := xprotojson.DecodeMessage(d, vv); err != nil {
+			if err := vv.DecodeJSON(d); err != nil {
 				return err
 			}
 			x.Retry = &MQ_BackoffRetry{BackoffRetry: vv}
@@ -494,6 +495,7 @@ func (x *MQ) DecodeJSON(d *xprotojson.Decoder) error {
 var _ xprotojson.JSONCodec = (*FixedRetryPolicy)(nil)
 
 // AppendJSON appends the JSON encoding of x to b.
+//
 //gocyclo:ignore
 func (x *FixedRetryPolicy) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error) {
 	if x == nil {
@@ -520,22 +522,22 @@ func (x *FixedRetryPolicy) AppendJSON(b []byte, opts xprotojson.MarshalOptions) 
 // UnmarshalJSONFast resets x and decodes the JSON in b into it.
 func (x *FixedRetryPolicy) UnmarshalJSONFast(b []byte) error {
 	x.Reset()
-	d := xprotojson.NewDecoder(b)
-	if err := x.DecodeJSON(d); err != nil {
+	var d xprotojson.Decoder
+	d.Reset(b)
+	if err := x.DecodeJSON(&d); err != nil {
 		return err
 	}
-	if err := d.End(); err != nil {
-		return err
-	}
-	return proto.CheckInitialized(x)
+	return d.End()
 }
 
 // DecodeJSON decodes the next JSON object from d into x.
+//
 //gocyclo:ignore
 func (x *FixedRetryPolicy) DecodeJSON(d *xprotojson.Decoder) error {
-	seen := xprotojson.NewFieldSet(1)
-	return d.ReadObject(func(key string) error {
-		switch key {
+	var seen xprotojson.FieldSet
+	seen.Init(1)
+	return d.ReadObject(func(key []byte) error {
+		switch string(key) {
 		case "retry_delays", "retryDelays":
 			if err := seen.Mark(0, "retry_delays"); err != nil {
 				return err
@@ -564,6 +566,7 @@ func (x *FixedRetryPolicy) DecodeJSON(d *xprotojson.Decoder) error {
 var _ xprotojson.JSONCodec = (*BackoffRetryPolicy)(nil)
 
 // AppendJSON appends the JSON encoding of x to b.
+//
 //gocyclo:ignore
 func (x *BackoffRetryPolicy) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error) {
 	if x == nil {
@@ -595,22 +598,22 @@ func (x *BackoffRetryPolicy) AppendJSON(b []byte, opts xprotojson.MarshalOptions
 // UnmarshalJSONFast resets x and decodes the JSON in b into it.
 func (x *BackoffRetryPolicy) UnmarshalJSONFast(b []byte) error {
 	x.Reset()
-	d := xprotojson.NewDecoder(b)
-	if err := x.DecodeJSON(d); err != nil {
+	var d xprotojson.Decoder
+	d.Reset(b)
+	if err := x.DecodeJSON(&d); err != nil {
 		return err
 	}
-	if err := d.End(); err != nil {
-		return err
-	}
-	return proto.CheckInitialized(x)
+	return d.End()
 }
 
 // DecodeJSON decodes the next JSON object from d into x.
+//
 //gocyclo:ignore
 func (x *BackoffRetryPolicy) DecodeJSON(d *xprotojson.Decoder) error {
-	seen := xprotojson.NewFieldSet(4)
-	return d.ReadObject(func(key string) error {
-		switch key {
+	var seen xprotojson.FieldSet
+	seen.Init(4)
+	return d.ReadObject(func(key []byte) error {
+		switch string(key) {
 		case "initial_delay_ms", "initialDelayMs":
 			if err := seen.Mark(0, "initial_delay_ms"); err != nil {
 				return err

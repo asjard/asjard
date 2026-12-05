@@ -17,7 +17,7 @@
  */
 
 // protoc-gen-go-json is a plugin for the Google protocol buffer compiler that
-// generates JSON encoders and decoders for protobuf messages. Install it by
+// generates JSON encoders and decoders for proto3 messages. Install it by
 // building this program and making it accessible within your PATH with the name:
 //
 //	protoc-gen-go-json
@@ -28,7 +28,9 @@
 //	protoc --go-json_out=. path/to/file.proto
 //
 // The output is written to path/to/file_json.pb.go. The generated code
-// implements xprotojson.JSONCodec and is semantically equivalent to protojson.
+// implements xprotojson.JSONCodec and is semantically equivalent to protojson
+// for proto3. Nested generated messages call AppendJSON/DecodeJSON directly;
+// google.protobuf well-known types fall back to protojson.
 package main
 
 import (

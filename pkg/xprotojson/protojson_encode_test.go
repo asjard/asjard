@@ -2492,7 +2492,7 @@ func TestMarshal(t *testing.T) {
 
 	for _, tt := range tests {
 		tt := tt
-		if tt.skip || !supportedMarshalOptions(tt.mo) {
+		if tt.skip || !supportedMarshalOptions(tt.mo) || isProto2Message(tt.input) {
 			continue
 		}
 		t.Run(tt.desc, func(t *testing.T) {

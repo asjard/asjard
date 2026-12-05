@@ -76,7 +76,7 @@ func (f *fileGen) genAppendJSON(m *protogen.Message, typeName string) {
 	f.g.P("return append(b, \"null\"...), nil")
 	f.g.P("}")
 	f.g.P("var err error")
-	if len(m.Fields) > 0 || m.Desc.ExtensionRanges().Len() > 0 {
+	if len(m.Fields) > 0 {
 		f.g.P("first := true")
 	}
 	f.g.P("b = append(b, '{')")
@@ -92,12 +92,6 @@ func (f *fileGen) genAppendJSON(m *protogen.Message, typeName string) {
 		}
 		f.encodeField(fd)
 	}
-	if m.Desc.ExtensionRanges().Len() > 0 {
-		f.g.P("b, err = ", f.x("AppendExtensions"), "(b, &first, x, opts)")
-		f.g.P("if err != nil {")
-		f.g.P("return nil, err")
-		f.g.P("}")
-	}
 
 	f.g.P("b = append(b, '}')")
 	f.g.P("return b, err")
@@ -109,14 +103,12 @@ func (f *fileGen) genUnmarshalJSONFast(typeName string) {
 	f.g.P("// UnmarshalJSONFast resets x and decodes the JSON in b into it.")
 	f.g.P("func (x *", typeName, ") UnmarshalJSONFast(b []byte) error {")
 	f.g.P("x.Reset()")
-	f.g.P("d := ", f.x("NewDecoder"), "(b)")
-	f.g.P("if err := x.DecodeJSON(d); err != nil {")
+	f.g.P("var d ", f.x("Decoder"))
+	f.g.P("d.Reset(b)")
+	f.g.P("if err := x.DecodeJSON(&d); err != nil {")
 	f.g.P("return err")
 	f.g.P("}")
-	f.g.P("if err := d.End(); err != nil {")
-	f.g.P("return err")
-	f.g.P("}")
-	f.g.P("return ", f.g.QualifiedGoIdent(protogen.GoImportPath("google.golang.org/protobuf/proto").Ident("CheckInitialized")), "(x)")
+	f.g.P("return d.End()")
 	f.g.P("}")
 	f.g.P()
 }
@@ -128,29 +120,22 @@ func (f *fileGen) genDecodeJSON(m *protogen.Message, typeName string) {
 	f.g.P("//gocyclo:ignore")
 	f.g.P("func (x *", typeName, ") DecodeJSON(d *", f.x("Decoder"), ") error {")
 	if n > 0 {
-		f.g.P("seen := ", f.x("NewFieldSet"), "(", n, ")")
-	}
-	hasExt := m.Desc.ExtensionRanges().Len() > 0
-	if hasExt {
-		f.g.P("extSeen := map[int32]struct{}{}")
+		f.g.P("var seen ", f.x("FieldSet"))
+		f.g.P("seen.Init(", n, ")")
 	}
 	oSlots := oneofSlots(m)
 	if len(oSlots) > 0 {
-		f.g.P("oneofs := ", f.x("NewFieldSet"), "(", len(oSlots), ")")
+		f.g.P("var oneofs ", f.x("FieldSet"))
+		f.g.P("oneofs.Init(", len(oSlots), ")")
 	}
-	f.g.P("return d.ReadObject(func(key string) error {")
-	f.g.P("switch key {")
+	f.g.P("return d.ReadObject(func(key []byte) error {")
+	f.g.P("switch string(key) {")
 
 	for _, fd := range m.Fields {
 		f.decodeCase(m, fd, slots[fd])
 	}
 
 	f.g.P("default:")
-	if hasExt {
-		f.g.P("if err := ", f.x("DecodeExtension"), "(d, x, key, extSeen); err != ", f.x("ErrNotExtension"), " {")
-		f.g.P("return err")
-		f.g.P("}")
-	}
 	f.g.P("return ", f.x("UnknownField"), "(key)")
 	f.g.P("}")
 	f.g.P("})")
@@ -167,7 +152,7 @@ func (f *fileGen) encodeOneof(m *protogen.Message, oneof *protogen.Oneof) {
 		if fd.Message != nil {
 			// A set oneof message that is nil is encoded as an empty message.
 			f.g.P("if v.", fd.GoName, " == nil {")
-			f.g.P("b, err = ", f.x("AppendMessage"), "(b, new(", f.g.QualifiedGoIdent(fd.Message.GoIdent), "), opts)")
+			f.encodeMessageValue(fd.Message, "new("+f.g.QualifiedGoIdent(fd.Message.GoIdent)+")")
 			f.g.P("} else {")
 			f.encodeElem(elemOf(fd), "v."+fd.GoName)
 			f.g.P("}")
@@ -224,8 +209,7 @@ func (f *fileGen) encodeField(fd *protogen.Field) {
 		f.g.P("}")
 
 	case fd.Desc.HasPresence():
-		// proto3 optional fields are omitted when unset. proto2 optional and
-		// required fields are emitted as their default when EmitUnpopulated is set.
+		// proto3 optional fields are omitted when unset, even with EmitUnpopulated.
 		// Optional bytes are a non-nil slice, not a pointer.
 		value := "*" + field
 		if fd.Desc.Kind() == protoreflect.BytesKind {
@@ -234,12 +218,6 @@ func (f *fileGen) encodeField(fd *protogen.Field) {
 		f.g.P("if ", field, " != nil {")
 		f.g.P(nameStmt)
 		f.encodeElem(elemOf(fd), value)
-		if !isProto3Optional(fd) {
-			// Unset proto2 fields are JSON null when EmitUnpopulated is set.
-			f.g.P("} else if opts.EmitUnpopulated {")
-			f.g.P(nameStmt)
-			f.g.P("b = append(b, \"null\"...)")
-		}
 		f.g.P("}")
 
 	default:
@@ -251,14 +229,14 @@ func (f *fileGen) encodeField(fd *protogen.Field) {
 	}
 }
 
-// encodeMaybeNilMessage encodes expr. A nil message or group is an empty message, as protojson does for list and map values.
+// encodeMaybeNilMessage encodes expr. A nil message is an empty message, as protojson does for list and map values.
 func (f *fileGen) encodeMaybeNilMessage(fd *protogen.Field, expr string) {
 	if fd.Message == nil {
 		f.encodeElem(elemOf(fd), expr)
 		return
 	}
 	f.g.P("if ", expr, " == nil {")
-	f.g.P("b, err = ", f.x("AppendMessage"), "(b, new(", f.g.QualifiedGoIdent(fd.Message.GoIdent), "), opts)")
+	f.encodeMessageValue(fd.Message, "new("+f.g.QualifiedGoIdent(fd.Message.GoIdent)+")")
 	f.g.P("} else {")
 	f.encodeElem(elemOf(fd), expr)
 	f.g.P("}")
@@ -296,11 +274,21 @@ func (f *fileGen) encodeElem(el elem, expr string) {
 	case k == protoreflect.EnumKind:
 		f.g.P("b = ", f.x("AppendEnum"), "(b, int32(", expr, "), ", f.enumName(el.enum, "_name"), ")")
 	case k == protoreflect.MessageKind || k == protoreflect.GroupKind:
-		f.g.P("b, err = ", f.x("AppendMessage"), "(b, ", expr, ", opts)")
+		f.encodeMessageValue(el.msg, expr)
 		f.g.P("if err != nil {")
 		f.g.P("return nil, err")
 		f.g.P("}")
 	}
+}
+
+// encodeMessageValue appends a message. Generated types call AppendJSON directly;
+// google.protobuf well-known types fall back to AppendMessage / protojson.
+func (f *fileGen) encodeMessageValue(msg *protogen.Message, expr string) {
+	if isWellKnownType(msg) {
+		f.g.P("b, err = ", f.x("AppendMessage"), "(b, ", expr, ", opts)")
+		return
+	}
+	f.g.P("b, err = ", expr, ".AppendJSON(b, opts)")
 }
 
 // encodeMapKey writes the statement that appends a map key, including the separator and the colon.
@@ -387,7 +375,7 @@ func (f *fileGen) decodeCase(m *protogen.Message, fd *protogen.Field, slot int) 
 	case fd.Desc.IsMap():
 		key := fd.Message.Fields[0]
 		val := fd.Message.Fields[1]
-		f.g.P("return d.ReadObject(func(k string) error {")
+		f.g.P("return d.ReadObject(func(k []byte) error {")
 		f.decodeMapKey(key.Desc.Kind())
 		f.checkNullElement(elemOf(val))
 		f.decodeElem("vv", elemOf(val))
@@ -405,7 +393,8 @@ func (f *fileGen) decodeCase(m *protogen.Message, fd *protogen.Field, slot int) 
 		f.g.P("if ", field, " == nil {")
 		f.g.P(field, " = new(", f.g.QualifiedGoIdent(fd.Message.GoIdent), ")")
 		f.g.P("}")
-		f.g.P("return ", f.x("DecodeMessage"), "(d, ", field, ")")
+		f.decodeMessageValueFor(fd.Message, field)
+		f.g.P("return nil")
 
 	case fd.Desc.HasPresence():
 		f.decodeElem("vv", elemOf(fd))
@@ -447,9 +436,7 @@ func (f *fileGen) decodeElem(dst string, el elem) {
 	switch {
 	case el.kind == protoreflect.MessageKind || el.kind == protoreflect.GroupKind:
 		f.g.P(dst, " := new(", f.g.QualifiedGoIdent(el.msg.GoIdent), ")")
-		f.g.P("if err := ", f.x("DecodeMessage"), "(d, ", dst, "); err != nil {")
-		f.g.P("return err")
-		f.g.P("}")
+		f.decodeMessageValueFor(el.msg, dst)
 	case el.kind == protoreflect.EnumKind:
 		f.g.P(dst, "Raw, err := ", f.x("ReadEnum"), "(d, ", f.enumName(el.enum, "_value"), ")")
 		f.g.P("if err != nil {")
@@ -465,11 +452,12 @@ func (f *fileGen) decodeElem(dst string, el elem) {
 	}
 }
 
-// decodeMapKey declares kk from the map key k.
+// decodeMapKey declares kk from the map key k ([]byte from ReadObject).
 func (f *fileGen) decodeMapKey(k protoreflect.Kind) {
 	switch {
 	case k == protoreflect.StringKind:
-		f.g.P("kk := k")
+		// Copy: the key slice aliases the decoder input and must not be retained.
+		f.g.P("kk := string(k)")
 	case isInt32Kind(k):
 		f.decodeKeyWith("ParseInt32Key")
 	case isInt64Kind(k):
@@ -517,13 +505,24 @@ func isOneofMember(fd *protogen.Field) bool {
 	return fd.Oneof != nil && !fd.Oneof.Desc.IsSynthetic()
 }
 
-// isProto3Optional reports proto3 optional fields, which protojson omits when unset.
-func isProto3Optional(fd *protogen.Field) bool {
-	return fd.Oneof != nil && fd.Oneof.Desc.IsSynthetic()
+func (f *fileGen) decodeMessageValueFor(msg *protogen.Message, expr string) {
+	if isWellKnownType(msg) {
+		f.g.P("if err := ", f.x("DecodeMessage"), "(d, ", expr, "); err != nil {")
+		f.g.P("return err")
+		f.g.P("}")
+		return
+	}
+	f.g.P("if err := ", expr, ".DecodeJSON(d); err != nil {")
+	f.g.P("return err")
+	f.g.P("}")
+}
+
+// isWellKnownType reports messages in the google.protobuf package.
+func isWellKnownType(m *protogen.Message) bool {
+	return m != nil && m.Desc.ParentFile().Package() == "google.protobuf"
 }
 
 // caseLabels returns the switch labels matching a field by text name and json name.
-// Groups use the CamelCase group name for both.
 func caseLabels(fd *protogen.Field) string {
 	protoName := fd.Desc.TextName()
 	jsonName := fd.Desc.JSONName()

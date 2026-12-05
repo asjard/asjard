@@ -5,12 +5,12 @@ package healthpb
 
 import (
 	xprotojson "github.com/asjard/asjard/v2/pkg/xprotojson"
-	proto "google.golang.org/protobuf/proto"
 )
 
 var _ xprotojson.JSONCodec = (*HealthCheckRequest)(nil)
 
 // AppendJSON appends the JSON encoding of x to b.
+//
 //gocyclo:ignore
 func (x *HealthCheckRequest) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error) {
 	if x == nil {
@@ -33,22 +33,22 @@ func (x *HealthCheckRequest) AppendJSON(b []byte, opts xprotojson.MarshalOptions
 // UnmarshalJSONFast resets x and decodes the JSON in b into it.
 func (x *HealthCheckRequest) UnmarshalJSONFast(b []byte) error {
 	x.Reset()
-	d := xprotojson.NewDecoder(b)
-	if err := x.DecodeJSON(d); err != nil {
+	var d xprotojson.Decoder
+	d.Reset(b)
+	if err := x.DecodeJSON(&d); err != nil {
 		return err
 	}
-	if err := d.End(); err != nil {
-		return err
-	}
-	return proto.CheckInitialized(x)
+	return d.End()
 }
 
 // DecodeJSON decodes the next JSON object from d into x.
+//
 //gocyclo:ignore
 func (x *HealthCheckRequest) DecodeJSON(d *xprotojson.Decoder) error {
-	seen := xprotojson.NewFieldSet(1)
-	return d.ReadObject(func(key string) error {
-		switch key {
+	var seen xprotojson.FieldSet
+	seen.Init(1)
+	return d.ReadObject(func(key []byte) error {
+		switch string(key) {
 		case "service":
 			if err := seen.Mark(0, "service"); err != nil {
 				return err
@@ -72,6 +72,7 @@ func (x *HealthCheckRequest) DecodeJSON(d *xprotojson.Decoder) error {
 var _ xprotojson.JSONCodec = (*HealthCheckResponse)(nil)
 
 // AppendJSON appends the JSON encoding of x to b.
+//
 //gocyclo:ignore
 func (x *HealthCheckResponse) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error) {
 	if x == nil {
@@ -98,22 +99,22 @@ func (x *HealthCheckResponse) AppendJSON(b []byte, opts xprotojson.MarshalOption
 // UnmarshalJSONFast resets x and decodes the JSON in b into it.
 func (x *HealthCheckResponse) UnmarshalJSONFast(b []byte) error {
 	x.Reset()
-	d := xprotojson.NewDecoder(b)
-	if err := x.DecodeJSON(d); err != nil {
+	var d xprotojson.Decoder
+	d.Reset(b)
+	if err := x.DecodeJSON(&d); err != nil {
 		return err
 	}
-	if err := d.End(); err != nil {
-		return err
-	}
-	return proto.CheckInitialized(x)
+	return d.End()
 }
 
 // DecodeJSON decodes the next JSON object from d into x.
+//
 //gocyclo:ignore
 func (x *HealthCheckResponse) DecodeJSON(d *xprotojson.Decoder) error {
-	seen := xprotojson.NewFieldSet(2)
-	return d.ReadObject(func(key string) error {
-		switch key {
+	var seen xprotojson.FieldSet
+	seen.Init(2)
+	return d.ReadObject(func(key []byte) error {
+		switch string(key) {
 		case "status":
 			if err := seen.Mark(0, "status"); err != nil {
 				return err

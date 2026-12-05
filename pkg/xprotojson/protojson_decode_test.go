@@ -14,6 +14,7 @@ import (
 	"github.com/asjard/asjard/v2/pkg/xprotojson"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
 	pb2 "github.com/asjard/asjard/v2/pkg/xprotojson/internal/textpb2"
@@ -28,6 +29,7 @@ import (
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
+//gocyclo:ignore
 func TestUnmarshal(t *testing.T) {
 	tests := []struct {
 		desc         string
@@ -1766,8 +1768,7 @@ func TestUnmarshal(t *testing.T) {
 		inputMessage: &structpb.Value{},
 		inputText:    `{}`,
 		wantMessage: &structpb.Value{
-			Kind: &structpb.Value_StructValue{StructValue: &structpb.Struct{Fields: map[string]*structpb.Value{}},
-			},
+			Kind: &structpb.Value_StructValue{StructValue: &structpb.Struct{Fields: map[string]*structpb.Value{}}},
 		},
 	}, {
 		desc:         "Value struct",
@@ -1832,8 +1833,7 @@ func TestUnmarshal(t *testing.T) {
 		inputMessage: &structpb.Value{},
 		inputText:    `[]`,
 		wantMessage: &structpb.Value{
-			Kind: &structpb.Value_ListValue{ListValue: &structpb.ListValue{Values: []*structpb.Value{}},
-			},
+			Kind: &structpb.Value_ListValue{ListValue: &structpb.ListValue{Values: []*structpb.Value{}}},
 		},
 	}, {
 		desc:         "Value list",
@@ -2465,12 +2465,10 @@ func TestUnmarshal(t *testing.T) {
 					{Kind: &structpb.Value_NullValue{}},
 					{Kind: &structpb.Value_StringValue{}},
 					{
-						Kind: &structpb.Value_StructValue{StructValue: &structpb.Struct{Fields: map[string]*structpb.Value{}},
-						},
+						Kind: &structpb.Value_StructValue{StructValue: &structpb.Struct{Fields: map[string]*structpb.Value{}}},
 					},
 					{
-						Kind: &structpb.Value_ListValue{ListValue: &structpb.ListValue{Values: []*structpb.Value{}},
-						},
+						Kind: &structpb.Value_ListValue{ListValue: &structpb.ListValue{Values: []*structpb.Value{}}},
 					},
 				},
 			},
@@ -2539,12 +2537,10 @@ func TestUnmarshal(t *testing.T) {
 					{Kind: &structpb.Value_NullValue{}},
 					{Kind: &structpb.Value_StringValue{}},
 					{
-						Kind: &structpb.Value_StructValue{StructValue: &structpb.Struct{Fields: map[string]*structpb.Value{}},
-						},
+						Kind: &structpb.Value_StructValue{StructValue: &structpb.Struct{Fields: map[string]*structpb.Value{}}},
 					},
 					{
-						Kind: &structpb.Value_ListValue{ListValue: &structpb.ListValue{Values: []*structpb.Value{}},
-						},
+						Kind: &structpb.Value_ListValue{ListValue: &structpb.ListValue{Values: []*structpb.Value{}}},
 					},
 				},
 			},
@@ -2799,7 +2795,7 @@ func TestUnmarshal(t *testing.T) {
 
 	for _, tt := range tests {
 		tt := tt
-		if tt.skip || !defaultUnmarshalOptions(tt.umo) {
+		if tt.skip || !defaultUnmarshalOptions(tt.umo) || isProto2Message(tt.inputMessage) {
 			continue
 		}
 		t.Run(tt.desc, func(t *testing.T) {
@@ -2819,4 +2815,11 @@ func TestUnmarshal(t *testing.T) {
 
 func defaultUnmarshalOptions(o protojson.UnmarshalOptions) bool {
 	return o == protojson.UnmarshalOptions{}
+}
+
+func isProto2Message(m proto.Message) bool {
+	if m == nil {
+		return false
+	}
+	return m.ProtoReflect().Descriptor().ParentFile().Syntax() == protoreflect.Proto2
 }

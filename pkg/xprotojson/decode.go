@@ -23,7 +23,14 @@ type Decoder struct {
 
 // NewDecoder returns a Decoder reading from b.
 func NewDecoder(b []byte) *Decoder {
-	return &Decoder{data: b}
+	d := &Decoder{}
+	d.Reset(b)
+	return d
+}
+
+// Reset prepares d to read from b. Generated UnmarshalJSONFast uses a stack Decoder.
+func (d *Decoder) Reset(b []byte) {
+	*d = Decoder{data: b}
 }
 
 // End reports an error if there is non-space data left after the value.
@@ -37,13 +44,20 @@ func (d *Decoder) End() error {
 
 // FieldSet records which fields of one object have been decoded, so that duplicate
 // fields are rejected as protojson does. Each field, and each oneof, has a slot.
+// Init keeps a single word on the stack when n <= 64 to avoid a heap allocation.
 type FieldSet struct {
-	bits []uint64
+	bits  []uint64
+	small [1]uint64
 }
 
-// NewFieldSet returns a FieldSet with n slots.
-func NewFieldSet(n int) *FieldSet {
-	return &FieldSet{bits: make([]uint64, (n+63)/64)}
+// Init prepares s for n slots. Callers should declare FieldSet on the stack.
+func (s *FieldSet) Init(n int) {
+	s.small[0] = 0
+	if n <= 64 {
+		s.bits = s.small[:1]
+		return
+	}
+	s.bits = make([]uint64, (n+63)/64)
 }
 
 // Mark records that slot has been decoded. It returns an error if the slot was already decoded.
@@ -69,7 +83,7 @@ func CheckMapKey[K comparable, V any](m map[K]V, key K) error {
 var ErrNullElement = errors.New("null is not a valid list or map element")
 
 // UnknownField returns the error used for object keys that match no field.
-func UnknownField(key string) error {
+func UnknownField(key []byte) error {
 	return fmt.Errorf("unknown field %q", key)
 }
 
@@ -84,7 +98,8 @@ func (d *Decoder) TryNull() bool {
 }
 
 // ReadObject reads an object and calls fn for every key. fn must consume the value of the key.
-func (d *Decoder) ReadObject(fn func(key string) error) error {
+// key is a slice of the decoder input and is only valid until fn returns.
+func (d *Decoder) ReadObject(fn func(key []byte) error) error {
 	if err := d.enter(); err != nil {
 		return err
 	}
@@ -97,7 +112,7 @@ func (d *Decoder) ReadObject(fn func(key string) error) error {
 		return nil
 	}
 	for {
-		key, err := d.readString()
+		key, err := d.readKey()
 		if err != nil {
 			return err
 		}
@@ -252,43 +267,43 @@ func ReadEnum(d *Decoder, names map[string]int32) (int32, error) {
 }
 
 // ParseInt32Key parses an int32 map key.
-func ParseInt32Key(s string) (int32, error) {
-	v, err := strconv.ParseInt(s, 10, 32)
-	return int32(v), keyError(s, err)
+func ParseInt32Key(k []byte) (int32, error) {
+	v, err := strconv.ParseInt(string(k), 10, 32)
+	return int32(v), keyError(k, err)
 }
 
 // ParseInt64Key parses an int64 map key.
-func ParseInt64Key(s string) (int64, error) {
-	v, err := strconv.ParseInt(s, 10, 64)
-	return v, keyError(s, err)
+func ParseInt64Key(k []byte) (int64, error) {
+	v, err := strconv.ParseInt(string(k), 10, 64)
+	return v, keyError(k, err)
 }
 
 // ParseUint32Key parses a uint32 map key.
-func ParseUint32Key(s string) (uint32, error) {
-	v, err := strconv.ParseUint(s, 10, 32)
-	return uint32(v), keyError(s, err)
+func ParseUint32Key(k []byte) (uint32, error) {
+	v, err := strconv.ParseUint(string(k), 10, 32)
+	return uint32(v), keyError(k, err)
 }
 
 // ParseUint64Key parses a uint64 map key.
-func ParseUint64Key(s string) (uint64, error) {
-	v, err := strconv.ParseUint(s, 10, 64)
-	return v, keyError(s, err)
+func ParseUint64Key(k []byte) (uint64, error) {
+	v, err := strconv.ParseUint(string(k), 10, 64)
+	return v, keyError(k, err)
 }
 
 // ParseBoolKey parses a bool map key, which must be "true" or "false".
-func ParseBoolKey(s string) (bool, error) {
-	switch s {
+func ParseBoolKey(k []byte) (bool, error) {
+	switch string(k) {
 	case "true":
 		return true, nil
 	case "false":
 		return false, nil
 	}
-	return false, fmt.Errorf("invalid bool map key %q", s)
+	return false, fmt.Errorf("invalid bool map key %q", k)
 }
 
-func keyError(s string, err error) error {
+func keyError(k []byte, err error) error {
 	if err != nil {
-		return fmt.Errorf("invalid map key %q: %w", s, err)
+		return fmt.Errorf("invalid map key %q: %w", k, err)
 	}
 	return nil
 }
@@ -438,6 +453,36 @@ func skipDigits(data []byte, i int) int {
 	return i
 }
 
+// readKey reads an object key. On the common unescaped path it returns a slice of
+// the input buffer with no allocation; the slice is only valid until the next
+// decoder read. Escaped keys fall back to a copied string.
+func (d *Decoder) readKey() ([]byte, error) {
+	d.skipSpace()
+	if d.pos >= len(d.data) || d.data[d.pos] != '"' {
+		return nil, d.errorf("expected string")
+	}
+	start := d.pos + 1
+	for i := start; i < len(d.data); i++ {
+		c := d.data[i]
+		if c == '"' {
+			key := d.data[start:i]
+			if !utf8.Valid(key) {
+				return nil, d.errorf("invalid UTF-8 in string")
+			}
+			d.pos = i + 1
+			return key, nil
+		}
+		if c == '\\' || c < 0x20 {
+			break
+		}
+	}
+	s, err := d.readEscapedString(start)
+	if err != nil {
+		return nil, err
+	}
+	return []byte(s), nil
+}
+
 // readString reads a JSON string and unescapes it.
 func (d *Decoder) readString() (string, error) {
 	d.skipSpace()
@@ -490,11 +535,6 @@ func (d *Decoder) readEscapedString(i int) (string, error) {
 	return "", d.errorf("unterminated string")
 }
 
-// simpleEscapes maps the single character JSON escapes to their values.
-var simpleEscapes = map[byte]byte{
-	'"': '"', '\\': '\\', '/': '/', 'b': '\b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t',
-}
-
 // unescape decodes the escape sequence starting with the backslash at data[i],
 // appends the result to buf and returns the index after the sequence.
 func (d *Decoder) unescape(buf []byte, i int) ([]byte, int, error) {
@@ -502,8 +542,19 @@ func (d *Decoder) unescape(buf []byte, i int) ([]byte, int, error) {
 		return buf, i, d.errorf("unterminated string")
 	}
 	esc := d.data[i+1]
-	if v, ok := simpleEscapes[esc]; ok {
-		return append(buf, v), i + 2, nil
+	switch esc {
+	case '"', '\\', '/':
+		return append(buf, esc), i + 2, nil
+	case 'b':
+		return append(buf, '\b'), i + 2, nil
+	case 'f':
+		return append(buf, '\f'), i + 2, nil
+	case 'n':
+		return append(buf, '\n'), i + 2, nil
+	case 'r':
+		return append(buf, '\r'), i + 2, nil
+	case 't':
+		return append(buf, '\t'), i + 2, nil
 	}
 	if esc != 'u' {
 		return buf, i, d.errorf("invalid escape sequence")
@@ -581,7 +632,7 @@ func (d *Decoder) skipValue() error {
 	}
 	switch c {
 	case '{':
-		return d.ReadObject(func(string) error { return d.skipValue() })
+		return d.ReadObject(func([]byte) error { return d.skipValue() })
 	case '[':
 		return d.ReadArray(d.skipValue)
 	case '"':

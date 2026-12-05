@@ -5,13 +5,13 @@ package statuspb
 
 import (
 	xprotojson "github.com/asjard/asjard/v2/pkg/xprotojson"
-	proto "google.golang.org/protobuf/proto"
 	anypb "google.golang.org/protobuf/types/known/anypb"
 )
 
 var _ xprotojson.JSONCodec = (*Status)(nil)
 
 // AppendJSON appends the JSON encoding of x to b.
+//
 //gocyclo:ignore
 func (x *Status) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, error) {
 	if x == nil {
@@ -92,22 +92,22 @@ func (x *Status) AppendJSON(b []byte, opts xprotojson.MarshalOptions) ([]byte, e
 // UnmarshalJSONFast resets x and decodes the JSON in b into it.
 func (x *Status) UnmarshalJSONFast(b []byte) error {
 	x.Reset()
-	d := xprotojson.NewDecoder(b)
-	if err := x.DecodeJSON(d); err != nil {
+	var d xprotojson.Decoder
+	d.Reset(b)
+	if err := x.DecodeJSON(&d); err != nil {
 		return err
 	}
-	if err := d.End(); err != nil {
-		return err
-	}
-	return proto.CheckInitialized(x)
+	return d.End()
 }
 
 // DecodeJSON decodes the next JSON object from d into x.
+//
 //gocyclo:ignore
 func (x *Status) DecodeJSON(d *xprotojson.Decoder) error {
-	seen := xprotojson.NewFieldSet(11)
-	return d.ReadObject(func(key string) error {
-		switch key {
+	var seen xprotojson.FieldSet
+	seen.Init(11)
+	return d.ReadObject(func(key []byte) error {
+		switch string(key) {
 		case "code":
 			if err := seen.Mark(0, "code"); err != nil {
 				return err
@@ -258,7 +258,10 @@ func (x *Status) DecodeJSON(d *xprotojson.Decoder) error {
 			if x.Data == nil {
 				x.Data = new(anypb.Any)
 			}
-			return xprotojson.DecodeMessage(d, x.Data)
+			if err := xprotojson.DecodeMessage(d, x.Data); err != nil {
+				return err
+			}
+			return nil
 		default:
 			return xprotojson.UnknownField(key)
 		}
