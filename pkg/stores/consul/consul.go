@@ -134,9 +134,17 @@ func (m *ClientManager) Start() error {
 	return m.newClients(clients)
 }
 
-func (m *ClientManager) Stop() {}
+// Stop drops managed consul clients. The HashiCorp API client has no Close;
+// removing references lets idle HTTP connections be garbage-collected.
+func (m *ClientManager) Stop() {
+	m.clients.Range(func(key, _ any) bool {
+		m.clients.Delete(key)
+		return true
+	})
+}
 
 // newClients initializes multiple clients and stores them in the registry.
+// Existing clients with the same name are replaced.
 func (m *ClientManager) newClients(clients map[string]*ClientConnConfig) error {
 	for name, conf := range clients {
 		logger.Debug("connect to consul", "name", name, "conf", conf)
@@ -261,7 +269,14 @@ func (m *ClientManager) watch(event *config.Event) {
 	// Re-initialize clients with new settings.
 	if err := m.newClients(clients); err != nil {
 		logger.Error("new consul clients fail", "err", err)
+		return
 	}
+	m.clients.Range(func(key, _ any) bool {
+		if _, ok := clients[key.(string)]; !ok {
+			m.clients.Delete(key)
+		}
+		return true
+	})
 }
 
 func defaultClientOptions() *ClientOptions {

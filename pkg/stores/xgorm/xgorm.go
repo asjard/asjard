@@ -243,12 +243,20 @@ func (m *DBManager) Stop() {
 }
 
 // connDBs establishes physical connections for all provided database configurations.
+// Existing connections with the same name are closed before being replaced.
 func (m *DBManager) connDBs(dbsConf map[string]*DBConnConfig) error {
 	for dbName, cfg := range dbsConf {
 		db, err := m.connDB(dbName, cfg)
 		if err != nil {
 			logger.Error("connect to database fail", "database", dbName, "config", cfg, "err", err)
 			return fmt.Errorf("connect to db '%s' fail: %v", dbName, err)
+		}
+		if old, ok := m.dbs.Load(dbName); ok {
+			if conn, ok := old.(*DBConn); ok && conn.db != nil {
+				if sqlDB, err := conn.db.DB(); err == nil {
+					_ = sqlDB.Close()
+				}
+			}
 		}
 		m.dbs.Store(dbName, &DBConn{
 			name:  dbName,
@@ -389,10 +397,16 @@ func (m *DBManager) watch(event *config.Event) {
 	}
 	// Clean up connections that were removed from the updated configuration.
 	m.dbs.Range(func(key, value any) bool {
-		if _, ok := conf[key.(string)]; !ok {
-			logger.Debug("gorm remove db", "db", key)
-			m.dbs.Delete(key)
+		if _, ok := conf[key.(string)]; ok {
+			return true
 		}
+		logger.Debug("gorm remove db", "db", key)
+		if conn, ok := value.(*DBConn); ok && conn.db != nil {
+			if sqlDB, err := conn.db.DB(); err == nil {
+				_ = sqlDB.Close()
+			}
+		}
+		m.dbs.Delete(key)
 		return true
 	})
 }

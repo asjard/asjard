@@ -2,6 +2,7 @@ package client
 
 import (
 	"fmt"
+	"sync"
 
 	"github.com/asjard/asjard/v2/core/constant"
 	"github.com/asjard/asjard/v2/core/logger"
@@ -98,6 +99,11 @@ type clientResolver struct {
 	listenerName string
 
 	options []registry.Option
+
+	// updateMu coalesces registry events so each burst runs a single update goroutine.
+	updateMu sync.Mutex
+	updating bool
+	pending  bool
 }
 
 // Close cleans up the resolver by removing the listener from the registry.
@@ -160,8 +166,34 @@ func (r *clientResolver) update(instances []*registry.Instance) {
 }
 
 // watch is the callback function triggered by the registry when service instances change.
+// Events are coalesced: concurrent notifications mark pending work instead of spawning
+// unbounded goroutines.
 func (r *clientResolver) watch(_ *registry.Event) {
-	go func() {
+	r.scheduleUpdate()
+}
+
+func (r *clientResolver) scheduleUpdate() {
+	r.updateMu.Lock()
+	if r.updating {
+		r.pending = true
+		r.updateMu.Unlock()
+		return
+	}
+	r.updating = true
+	r.updateMu.Unlock()
+	go r.runUpdates()
+}
+
+func (r *clientResolver) runUpdates() {
+	for {
 		r.update(registry.PickServices(r.options...))
-	}()
+		r.updateMu.Lock()
+		if !r.pending {
+			r.updating = false
+			r.updateMu.Unlock()
+			return
+		}
+		r.pending = false
+		r.updateMu.Unlock()
+	}
 }

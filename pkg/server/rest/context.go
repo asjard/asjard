@@ -41,8 +41,9 @@ type Context struct {
 	um         sync.RWMutex
 	userValues map[any]any
 
-	errPage string
-	writer  Writer
+	errPage            string
+	writer             Writer
+	maxRequestBodySize int64
 }
 
 // contextPool implements Object Pooling to reduce GC overhead by reusing Context objects.
@@ -351,9 +352,14 @@ func (c *Context) ReadJsonBodyToEntity(entity proto.Message) error {
 	if ok := strings.Contains(c.Header("Content-Type"), MIME_JSON); !ok {
 		return nil
 	}
-	b, err := io.ReadAll(c.r.Body)
+	body := c.r.Body
+	if c.maxRequestBodySize > 0 {
+		body = http.MaxBytesReader(c.w, body, c.maxRequestBodySize)
+	}
+	b, err := io.ReadAll(body)
 	if err != nil {
-		logger.L(c.Context()).Error("read body fail", "err")
+		logger.L(c.Context()).Error("read body fail", "err", err)
+		return status.Errorf(codes.InvalidArgument, "read body fail: %v", err)
 	}
 	if len(b) == 0 {
 		return nil

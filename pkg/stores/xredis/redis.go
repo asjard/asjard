@@ -178,6 +178,7 @@ func (m *ClientManager) Stop() {
 }
 
 // newClients populates the client registry from a map of configurations.
+// Existing clients with the same name are closed before being replaced.
 func (m *ClientManager) newClients(clients map[string]*ClientConnConfig) error {
 	logger.Debug("new clients", "clients", clients)
 	for name, conf := range clients {
@@ -185,6 +186,13 @@ func (m *ClientManager) newClients(clients map[string]*ClientConnConfig) error {
 		if err != nil {
 			logger.Error("connect to redis fail", "name", name, "conf", conf, "err", err)
 			return fmt.Errorf("connect to redis '%s' fail: %v", name, err)
+		}
+		if old, ok := m.clients.Load(name); ok {
+			if conn, ok := old.(*ClientConn); ok && conn.client != nil {
+				if err := conn.client.Close(); err != nil {
+					logger.Error("close redis client fail", "name", name, "err", err)
+				}
+			}
 		}
 		m.clients.Store(name, &ClientConn{
 			name:   name,
@@ -346,16 +354,15 @@ func (m *ClientManager) watch(event *config.Event) {
 	}
 	// Clean up connections that are no longer present in the updated configuration.
 	m.clients.Range(func(key, value any) bool {
-		exist := false
-		for clientName := range clients {
-			if key.(string) == clientName {
-				exist = true
-				break
+		if _, ok := clients[key.(string)]; ok {
+			return true
+		}
+		if conn, ok := value.(*ClientConn); ok && conn.client != nil {
+			if err := conn.client.Close(); err != nil {
+				logger.Error("close redis client fail", "name", key, "err", err)
 			}
 		}
-		if !exist {
-			m.clients.Delete(key)
-		}
+		m.clients.Delete(key)
 		return true
 	})
 }

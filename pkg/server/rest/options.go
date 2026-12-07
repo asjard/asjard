@@ -15,6 +15,15 @@ func WithWriter(wrt Writer) func(ctx *Context) {
 	}
 }
 
+// WithMaxRequestBodySize limits how many bytes ReadJsonBodyToEntity will read.
+func WithMaxRequestBodySize(n int) func(ctx *Context) {
+	return func(ctx *Context) {
+		if n > 0 {
+			ctx.maxRequestBodySize = int64(n)
+		}
+	}
+}
+
 // WithErrPage allows the caller to set a custom error landing page URL.
 // When a request fails, the framework can use this page to redirect the user
 // or render a specific UI, useful for website-oriented REST services.
