@@ -47,7 +47,7 @@ var SampleMcpServiceDesc = mcp.ServiceDesc{
 	HandlerType: (*SampleServer)(nil),
 	Tools: []mcp.ToolDesc{
 		{
-			Name:         Sample_SayHello_FullMethodName,
+			Name:         "api_v1_docs_example_Sample_SayHello",
 			Title:        "SayHello returns a greeting message based on the provided name.",
 			Description:  "It supports multiple HTTP GET entrypoints for compatibility and routing flexibility.",
 			InputSchema:  json.RawMessage("{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"The name of the person to greet. Validation: Must be provided (required) and no longer than 20 characters. [required,max=20]\"}},\"required\":[\"name\"]}"),

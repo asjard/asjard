@@ -62,7 +62,7 @@ var HelloMcpServiceDesc = mcp.ServiceDesc{
 	HandlerType: (*HelloServer)(nil),
 	Tools: []mcp.ToolDesc{
 		{
-			Name:         Hello_Say_FullMethodName,
+			Name:         "api_v1_docs_example_Hello_Say",
 			Title:        "可以对整个服务定义路由信息",
 			Description:  "option(asjard.api.serviceHttp) = {api: \"api\", versin: \"v1\", group:\"hello\", writer_name: \"custome_writer\"}\n功能描述,\n支持markdown\n可渲染在openapi文档的接口描述中\n渲染在rest服务的路由描述中",
 			InputSchema:  json.RawMessage("{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"字段描述 会渲染到openapi的字段描述中 [required,max=20]\"}},\"required\":[\"name\"]}"),

@@ -238,7 +238,7 @@ var UserMcpServiceDesc = mcp.ServiceDesc{
 	HandlerType: (*UserServer)(nil),
 	Tools: []mcp.ToolDesc{
 		{
-			Name:         User_Create_FullMethodName,
+			Name:         "api_v1_docs_example_User_Create",
 			Title:        "Create persists a new user record.",
 			Description:  "In Asjard, this method typically uses 'SetData' to pre-allocate IDs\nand initialize the cache state to prevent early cache-miss storms.",
 			InputSchema:  json.RawMessage("{\"type\":\"object\",\"properties\":{\"username\":{\"type\":\"string\",\"description\":\"Required field. Must be unique in the system. [required,max=50]\"},\"age\":{\"type\":\"number\",\"description\":\"User age for demographic filtering. Range restricted to human-realistic values. [min=0,max=200]\"}},\"required\":[\"username\"]}"),
@@ -246,7 +246,7 @@ var UserMcpServiceDesc = mcp.ServiceDesc{
 			Handler:      _User_Create_McpHandler,
 		},
 		{
-			Name:         User_Get_FullMethodName,
+			Name:         "api_v1_docs_example_User_Get",
 			Title:        "Get retrieves a single user by their primary identifier (username/key).",
 			Description:  "Workflow: LocalCache -> Redis -> Database.\nFailure to find a record results in a gRPC NOT_FOUND (HTTP 404).",
 			InputSchema:  json.RawMessage("{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"required\"}},\"required\":[\"name\"]}"),
@@ -254,7 +254,7 @@ var UserMcpServiceDesc = mcp.ServiceDesc{
 			Handler:      _User_Get_McpHandler,
 		},
 		{
-			Name:         User_Update_FullMethodName,
+			Name:         "api_v1_docs_example_User_Update",
 			Title:        "Update modifies an existing user profile.",
 			Description:  "Triggers the 'Delayed Double Delete' strategy via Asjard's Time Wheel\nto ensure consistency across distributed LocalCache nodes.",
 			InputSchema:  json.RawMessage("{\"type\":\"object\",\"properties\":{\"username\":{\"type\":\"string\",\"description\":\"Required field. Must be unique in the system. [required,max=50]\"},\"age\":{\"type\":\"number\",\"description\":\"User age for demographic filtering. Range restricted to human-realistic values. [min=0,max=200]\"}},\"required\":[\"username\"]}"),
@@ -262,7 +262,7 @@ var UserMcpServiceDesc = mcp.ServiceDesc{
 			Handler:      _User_Update_McpHandler,
 		},
 		{
-			Name:         User_Del_FullMethodName,
+			Name:         "api_v1_docs_example_User_Del",
 			Title:        "Del removes the user record from the persistent store and",
 			Description:  "synchronously purges associated entries from all cache levels.",
 			InputSchema:  json.RawMessage("{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"required\"}},\"required\":[\"name\"]}"),
@@ -270,7 +270,7 @@ var UserMcpServiceDesc = mcp.ServiceDesc{
 			Handler:      _User_Del_McpHandler,
 		},
 		{
-			Name:         User_Search_FullMethodName,
+			Name:         "api_v1_docs_example_User_Search",
 			Title:        "Search filters users with pagination support.",
 			Description:  "Note: Search results are typically cached at the 'Group' level\nwith shorter TTLs compared to individual 'Get' records.",
 			InputSchema:  json.RawMessage("{\"type\":\"object\",\"properties\":{\"page\":{\"type\":\"number\",\"description\":\"Page index (0-based). If negative, the validation interceptor returns INVALID_ARGUMENT. [min=0]\"},\"size\":{\"type\":\"number\",\"description\":\"Page size. Minimum 5 enforced to prevent excessive small-page queries. [min=5]\"},\"sort\":{\"type\":\"string\",\"description\":\"Sorting directive. Strict validation ensures only indexed fields like 'created_at' are used. [sortFields=created_at]\"},\"keywords\":{\"type\":\"string\",\"description\":\"Full-text or partial match search string for usernames.\"}}}"),
@@ -278,7 +278,7 @@ var UserMcpServiceDesc = mcp.ServiceDesc{
 			Handler:      _User_Search_McpHandler,
 		},
 		{
-			Name:         User_AddCreditCard_FullMethodName,
+			Name:         "api_v1_docs_example_User_AddCreditCard",
 			Title:        "User add a credit card",
 			Description:  "Add a credit card and update user's card count\nThis implementation demonstrates how to use xgorm.WithDB(ctx, tx) to maintain\ntransactional integrity across multiple table updates.",
 			InputSchema:  json.RawMessage("{\"type\":\"object\",\"properties\":{\"username\":{\"type\":\"string\",\"description\":\"required\"},\"number\":{\"type\":\"string\",\"description\":\"required,max=100\"}},\"required\":[\"username\",\"number\"]}"),
@@ -286,7 +286,7 @@ var UserMcpServiceDesc = mcp.ServiceDesc{
 			Handler:      _User_AddCreditCard_McpHandler,
 		},
 		{
-			Name:         User_RemoveCreditCard_FullMethodName,
+			Name:         "api_v1_docs_example_User_RemoveCreditCard",
 			Title:        "User remove a credit card",
 			Description:  "User remove a credit card",
 			InputSchema:  json.RawMessage("{\"type\":\"object\",\"properties\":{\"username\":{\"type\":\"string\",\"description\":\"required\"},\"number\":{\"type\":\"string\",\"description\":\"required,max=100\"}},\"required\":[\"username\",\"number\"]}"),
@@ -294,7 +294,7 @@ var UserMcpServiceDesc = mcp.ServiceDesc{
 			Handler:      _User_RemoveCreditCard_McpHandler,
 		},
 		{
-			Name:         User_GetCreditCard_FullMethodName,
+			Name:         "api_v1_docs_example_User_GetCreditCard",
 			Title:        "Get user specify credit card info",
 			Description:  "Get user specify credit card info",
 			InputSchema:  json.RawMessage("{\"type\":\"object\",\"properties\":{\"username\":{\"type\":\"string\",\"description\":\"required\"},\"number\":{\"type\":\"string\",\"description\":\"required,max=100\"}},\"required\":[\"username\",\"number\"]}"),
@@ -302,7 +302,7 @@ var UserMcpServiceDesc = mcp.ServiceDesc{
 			Handler:      _User_GetCreditCard_McpHandler,
 		},
 		{
-			Name:         User_SearchCreditCard_FullMethodName,
+			Name:         "api_v1_docs_example_User_SearchCreditCard",
 			Title:        "Get all credit cards under user",
 			Description:  "Get all credit cards under user",
 			InputSchema:  json.RawMessage("{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"required\"}},\"required\":[\"name\"]}"),

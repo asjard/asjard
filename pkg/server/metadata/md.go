@@ -3,6 +3,7 @@ package metadata
 import (
 	"context"
 
+	"github.com/asjard/asjard/v2/pkg/server/mcp"
 	"github.com/asjard/asjard/v2/pkg/server/rest"
 	"github.com/spf13/cast"
 	"google.golang.org/grpc/metadata"
@@ -13,28 +14,28 @@ import (
 type Val string
 
 // Get retrieves a metadata value from the context for a specific key.
-// It automatically detects if the context is a REST context or a gRPC context.
+// It automatically detects if the context is REST, MCP, or gRPC.
 func Get(ctx context.Context, key string) Val {
-	// Attempt to treat context as a REST context.
-	rtx, ok := ctx.(*rest.Context)
-	if ok {
-		// In REST, metadata is typically stored in HTTP Headers.
+	if rtx, ok := ctx.(*rest.Context); ok {
 		if val := rtx.Header(key); len(val) > 0 {
 			return Val(val)
 		}
 		return ""
 	}
+	if mtx, ok := ctx.(*mcp.Context); ok {
+		if val := mtx.Header(key); len(val) > 0 {
+			return Val(val)
+		}
+		return ""
+	}
 
-	// Fallback to gRPC incoming context metadata.
 	md, ok := metadata.FromIncomingContext(ctx)
 	if ok {
-		// gRPC metadata stores multiple values per key; we take the first.
 		if vals := md.Get(key); len(vals) > 0 {
 			return Val(vals[0])
 		}
 	}
 
-	// Return empty if the key is not found in either protocol.
 	return ""
 }
 

@@ -8,6 +8,7 @@ import (
 	"github.com/asjard/asjard/v2/core/runtime"
 	"github.com/asjard/asjard/v2/core/server"
 	mtrace "github.com/asjard/asjard/v2/core/trace"
+	"github.com/asjard/asjard/v2/pkg/server/mcp"
 	"github.com/asjard/asjard/v2/pkg/server/rest"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
@@ -75,16 +76,19 @@ func (t *Trace) Interceptor() server.UnaryServerInterceptor {
 		// Inject the new span context back into the carrier for downstream propagation.
 		t.propagator.Inject(tx, carrier)
 
-		// Special handling for REST protocol to attach TraceID to the response.
-		if rtx, ok := ctx.(*rest.Context); ok {
-			rtx.WithContext(trace.ContextWithSpanContext(rtx.Context(), trace.SpanContextFromContext(tx)))
+		switch c := ctx.(type) {
+		case *rest.Context:
+			c.WithContext(trace.ContextWithSpanContext(c.Context(), trace.SpanContextFromContext(tx)))
 			// Attach TraceID to REST user values so it can be sent back in HTTP headers.
-			rtx.SetUserValue(rest.HeaderResponseRequestID, span.SpanContext().TraceID().String())
-			rtx.SetUserValue(rest.HeaderResponseRequestMethod, info.FullMethod)
-			return handler(rtx, req)
+			c.SetUserValue(rest.HeaderResponseRequestID, span.SpanContext().TraceID().String())
+			c.SetUserValue(rest.HeaderResponseRequestMethod, info.FullMethod)
+			return handler(c, req)
+		case *mcp.Context:
+			c.WithContext(trace.ContextWithSpanContext(c.Context(), trace.SpanContextFromContext(tx)))
+			return handler(c, req)
+		default:
+			// Pass the enriched context containing the span to the next handler.
+			return handler(trace.ContextWithRemoteSpanContext(tx, trace.SpanContextFromContext(tx)), req)
 		}
-
-		// Pass the enriched context containing the span to the next handler.
-		return handler(trace.ContextWithRemoteSpanContext(tx, trace.SpanContextFromContext(tx)), req)
 	}
 }

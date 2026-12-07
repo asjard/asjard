@@ -12,6 +12,7 @@ import (
 	"github.com/asjard/asjard/v2/core/config"
 	clientgrpc "github.com/asjard/asjard/v2/pkg/client/grpc"
 	_ "github.com/asjard/asjard/v2/pkg/config/mem"
+	"github.com/asjard/asjard/v2/pkg/server/mcp"
 	"github.com/asjard/asjard/v2/pkg/server/rest"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -94,6 +95,27 @@ func TestRest2RpcContextPropagatesHTTPCancel(t *testing.T) {
 			md, ok := metadata.FromOutgoingContext(ctx)
 			require.True(t, ok)
 			require.Equal(t, []string{"OPENAPI merchantA:token"}, md.Get("Authorization"))
+			return ctx.Err()
+		})
+	require.ErrorIs(t, err, context.Canceled)
+}
+
+func TestRest2RpcContextPropagatesMCPHeaders(t *testing.T) {
+	parent, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	mtx := mcp.NewContext(parent, http.Header{
+		"Authorization": []string{"Bearer mcp-token"},
+		"Traceparent":   []string{"00-trace"},
+	})
+
+	interceptor := (&Rest2RpcContext{cfg: defaultRest2RpcContextConfig.complete()}).Interceptor()
+	cancel()
+	err := interceptor(mtx, "/example.api.v1.Hello/Say", nil, nil, fakeConn{protocol: "grpc", service: "svc"},
+		func(ctx context.Context, _ string, _, _ any, _ client.ClientConnInterface) error {
+			md, ok := metadata.FromOutgoingContext(ctx)
+			require.True(t, ok)
+			require.Equal(t, []string{"Bearer mcp-token"}, md.Get("Authorization"))
+			require.Equal(t, []string{"00-trace"}, md.Get("Traceparent"))
 			return ctx.Err()
 		})
 	require.ErrorIs(t, err, context.Canceled)

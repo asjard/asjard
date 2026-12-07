@@ -12,6 +12,7 @@ import (
 	"github.com/asjard/asjard/v2/pkg/client/grpc"
 	"github.com/asjard/asjard/v2/pkg/protobuf/healthpb"
 	"github.com/asjard/asjard/v2/pkg/protobuf/requestpb"
+	"github.com/asjard/asjard/v2/pkg/server/mcp"
 	"github.com/asjard/asjard/v2/pkg/server/rest"
 	"github.com/asjard/asjard/v2/utils"
 )
@@ -88,25 +89,24 @@ func (al *AccessLog) Interceptor() server.UnaryServerInterceptor {
 		fields = append(fields, []any{"protocol", info.Protocol}...)
 		fields = append(fields, []any{"full_method", info.FullMethod}...)
 
-		rtx, ok := ctx.(*rest.Context)
-		if ok {
-			fields = append(fields, []any{"header", rtx.Headers()}...)
-			fields = append(fields, []any{"method", string(rtx.Request().Method)}...)
-			fields = append(fields, []any{"path", string(rtx.Request().URL.String())}...)
+		switch c := ctx.(type) {
+		case *rest.Context:
+			fields = append(fields, []any{"header", c.Headers()}...)
+			fields = append(fields, []any{"method", string(c.Request().Method)}...)
+			fields = append(fields, []any{"path", string(c.Request().URL.String())}...)
+			ctx = ctx.(*rest.Context).Context()
+		case *mcp.Context:
+			fields = append(fields, []any{"header", c.Headers()}...)
 		}
 
 		//  Record post-execution metrics (latency, success, error details).
 		fields = append(fields, []any{"cost", time.Since(start).String()}...)
 		fields = append(fields, []any{"req", req}...)
 		fields = append(fields, []any{"success", err == nil}...)
-		fields = append(fields, []any{"err", err}...)
-
-		if ok {
-			ctx = rtx.Context()
-		}
 
 		//  Output to log. Errors use Error level; successful requests use Info level.
 		if err != nil {
+			fields = append(fields, []any{"err", err}...)
 			al.logger.L(ctx).Error("access log", fields...)
 		} else {
 			al.logger.L(ctx).Info("access log", fields...)

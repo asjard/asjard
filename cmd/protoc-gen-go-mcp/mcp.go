@@ -158,13 +158,43 @@ func (g *McpGenerator) genServiceDesc(service *protogen.Service, serverType stri
 
 func (g *McpGenerator) genToolDesc(service *protogen.Service, method *protogen.Method, handlerName string) {
 	g.gen.P("{")
-	g.gen.P("Name: ", service.GoName, "_", method.GoName, "_FullMethodName,")
+	// LLM providers require tool names matching ^[a-zA-Z0-9_-]+$.
+	// Do not use gRPC FullMethodName (contains '/' and '.').
+	g.gen.P("Name: ", strconv.Quote(mcpToolName(service, method)), ",")
 	g.gen.P("Title: ", strconv.Quote(g.getCommentTitle(method.Comments)), ",")
 	g.gen.P("Description: ", strconv.Quote(g.getCommentDesc(method.Comments)), ",")
 	g.gen.P("InputSchema: ", jsonPackage.Ident("RawMessage"), "(", strconv.Quote(messageSchema(method.Input, true)), "),")
 	g.gen.P("OutputSchema: ", jsonPackage.Ident("RawMessage"), "(", strconv.Quote(messageSchema(method.Output, false)), "),")
 	g.gen.P("Handler: ", handlerName, ",")
 	g.gen.P("},")
+}
+
+// mcpToolName builds a unique MCP tool name from the protobuf service and method.
+func mcpToolName(service *protogen.Service, method *protogen.Method) string {
+	return sanitizeMCPToolName(string(service.Desc.FullName()) + "_" + string(method.Desc.Name()))
+}
+
+// sanitizeMCPToolName rewrites name to [a-zA-Z0-9_-]+ for OpenAI/Azure/Google tool APIs.
+func sanitizeMCPToolName(name string) string {
+	if name == "" {
+		return "tool"
+	}
+	var b strings.Builder
+	b.Grow(len(name))
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '_', c == '-':
+			b.WriteByte(c)
+		default:
+			b.WriteByte('_')
+		}
+	}
+	out := strings.Trim(b.String(), "_")
+	if out == "" {
+		return "tool"
+	}
+	return out
 }
 
 func (g *McpGenerator) hasMcpOption(method *protogen.Method) bool {

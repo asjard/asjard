@@ -40,3 +40,12 @@ func TestRuleHasRequired(t *testing.T) {
 	require.False(t, ruleHasRequired("max=20"))
 	require.False(t, ruleHasRequired("required_if=Foo"))
 }
+
+func TestSanitizeMCPToolName(t *testing.T) {
+	require.Equal(t, "api_v1_docs_example_User_Search",
+		sanitizeMCPToolName("api.v1.docs.example.User_Search"))
+	require.Equal(t, "adminapi_v1_admin_Admin_Search",
+		sanitizeMCPToolName("/adminapi.v1.admin.Admin/Search"))
+	require.Equal(t, "tool", sanitizeMCPToolName("///"))
+	require.Regexp(t, `^[a-zA-Z0-9_-]+$`, sanitizeMCPToolName("/adminapi.v1.admin.Admin/Search"))
+}

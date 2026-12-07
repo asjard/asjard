@@ -9,6 +9,7 @@ import (
 	"github.com/asjard/asjard/v2/core/constant"
 	"github.com/asjard/asjard/v2/core/logger"
 	"github.com/asjard/asjard/v2/pkg/client/grpc"
+	"github.com/asjard/asjard/v2/pkg/server/mcp"
 	"github.com/asjard/asjard/v2/pkg/server/rest"
 	"github.com/asjard/asjard/v2/utils"
 	"github.com/spf13/cast"
@@ -20,11 +21,18 @@ const (
 	Rest2RpcContextInterceptorName = "rest2RpcContext"
 )
 
-// Rest2RpcContext handles the conversion of a REST-based context into a gRPC-compatible context.
+// Rest2RpcContext handles conversion of HTTP-based contexts (REST/MCP) into a gRPC-compatible context.
 // This should typically be positioned at the very beginning of the interceptor chain.
 type Rest2RpcContext struct {
 	cfg rest2RpcContextConfig
 	cm  sync.RWMutex // Protects the configuration during dynamic updates.
+}
+
+// httpHeaderContext is satisfied by rest.Context and mcp.Context.
+type httpHeaderContext interface {
+	Header(key string) string
+	Context() context.Context
+	Value(key any) any
 }
 
 // rest2RpcContextConfig defines which headers are allowed to pass through the bridge.
@@ -83,31 +91,36 @@ func (*Rest2RpcContext) Name() string {
 // Interceptor provides the translation logic from HTTP headers to gRPC metadata.
 func (r *Rest2RpcContext) Interceptor() client.UnaryClientInterceptor {
 	return func(ctx context.Context, method string, req, reply any, cc client.ClientConnInterface, invoker client.UnaryInvoker) error {
-		// Attempt to type-assert the context to a REST context.
-		// If the source is not REST (e.g., RPC to RPC), skip this logic.
-		rtx, ok := ctx.(*rest.Context)
+		hctx, ok := asHTTPHeaderContext(ctx)
 		if !ok {
+			// Source is not REST/MCP (e.g., RPC to RPC); skip bridging.
 			return invoker(ctx, method, req, reply, cc)
 		}
 
-		// Initialize gRPC Metadata.
 		md := make(metadata.MD)
 		r.cm.RLock()
 		defer r.cm.RUnlock()
 
-		// Map allowed HTTP headers/params to gRPC metadata.
 		for _, k := range r.cfg.AllowHeaders {
-			// First, check standard HTTP headers.
-			md[k] = []string{rtx.Header(k)}
-			// Then, check user-defined context parameters (overrides header if present).
-			v := rtx.Value(k)
-			if v != nil {
+			md[k] = []string{hctx.Header(k)}
+			if v := hctx.Value(k); v != nil {
 				md[k] = []string{cast.ToString(v)}
 			}
 		}
 
-		return invoker(metadata.NewOutgoingContext(rtx.Context(), md),
+		return invoker(metadata.NewOutgoingContext(hctx.Context(), md),
 			method, req, reply, cc)
+	}
+}
+
+func asHTTPHeaderContext(ctx context.Context) (httpHeaderContext, bool) {
+	switch c := ctx.(type) {
+	case *rest.Context:
+		return c, true
+	case *mcp.Context:
+		return c, true
+	default:
+		return nil, false
 	}
 }
 

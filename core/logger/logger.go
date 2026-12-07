@@ -139,6 +139,19 @@ func SetLoggerHandler(newFunc NewLoggerHandler) {
 	defaultLogger.Store(DefaultLogger(slog.New(newFunc())))
 }
 
+// replaceErrorAttr encodes error values as their Error() string.
+// slog's JSON handler otherwise reflects the concrete type; gRPC/status errors
+// and other types with unexported fields become empty objects like {"err":{}}.
+func replaceErrorAttr(_ []string, a slog.Attr) slog.Attr {
+	if a.Value.Kind() != slog.KindAny {
+		return a
+	}
+	if err, ok := a.Value.Any().(error); ok {
+		return slog.String(a.Key, err.Error())
+	}
+	return a
+}
+
 // NewSlogHandler initializes a slog handler with rotation support via lumberjack.
 // When desensitization is enabled, the base handler is wrapped so all attributes
 // (including accessLog / gorm adapters that call NewSlogHandler) are masked.
@@ -150,8 +163,9 @@ func NewSlogHandler(cfg *Config) slog.Handler {
 		MaxBackups: cfg.MaxBackups,
 	}
 	handlerOptions := &slog.HandlerOptions{
-		Level:     getSlogLevel(cfg.Level),
-		AddSource: true,
+		Level:       getSlogLevel(cfg.Level),
+		AddSource:   true,
+		ReplaceAttr: replaceErrorAttr,
 	}
 	var h slog.Handler
 	switch cfg.Format {

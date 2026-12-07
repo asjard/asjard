@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/asjard/asjard/v2/pkg/server/mcp"
 	"github.com/asjard/asjard/v2/pkg/server/rest"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/metadata"
@@ -38,4 +39,14 @@ func TestNewTraceCarrier(t *testing.T) {
 	carrier.Set("baggage", "a")
 	require.Equal(t, "a", carrier.Get("baggage"))
 	require.Contains(t, carrier.Keys(), "Traceparent")
+
+	mcpCtx := mcp.NewContext(context.Background(), http.Header{
+		"Traceparent": []string{"mcp"},
+	})
+	mcpCarrier := NewTraceCarrier(mcpCtx)
+	require.IsType(t, &McpHeaderCarrier{}, mcpCarrier)
+	require.Equal(t, "mcp", mcpCarrier.Get("traceparent"))
+	mcpCarrier.Set("baggage", "b")
+	require.Equal(t, "b", mcpCarrier.Get("baggage"))
+	require.Contains(t, mcpCarrier.Keys(), "Traceparent")
 }

@@ -179,12 +179,16 @@ func (s *McpServer) addTool(tool ToolDesc, svc Handler) {
 		schema = emptyInputSchema
 	}
 	s.mcpServer.AddTool(&mcpsdk.Tool{
-		Name:         tool.Name,
+		Name:         SanitizeToolName(tool.Name),
 		Title:        tool.Title,
 		Description:  tool.Description,
 		InputSchema:  schema,
 		OutputSchema: tool.OutputSchema,
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
-		return tool.Handler(ctx, req, svc, s.interceptor)
+		var header http.Header
+		if req != nil && req.Extra != nil {
+			header = req.Extra.Header
+		}
+		return tool.Handler(NewContext(ctx, header), req, svc, s.interceptor)
 	})
 }

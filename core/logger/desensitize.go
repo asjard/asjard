@@ -232,6 +232,9 @@ func (d *Desensitizer) maskAny(key string, v any, depth int) any {
 		return d.maskString(key, x)
 	case []byte:
 		return []byte(d.maskString(key, string(x)))
+	case error:
+		// Do not reflect error structs (e.g. gRPC status): unexported fields become {}.
+		return d.maskString(key, x.Error())
 	case http.Header:
 		return d.maskHeader(x)
 	case slog.LogValuer:

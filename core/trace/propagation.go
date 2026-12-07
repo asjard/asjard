@@ -3,6 +3,7 @@ package trace
 import (
 	"context"
 
+	"github.com/asjard/asjard/v2/pkg/server/mcp"
 	"github.com/asjard/asjard/v2/pkg/server/rest"
 	"go.opentelemetry.io/otel/propagation"
 	"google.golang.org/grpc/metadata"
@@ -20,23 +21,32 @@ type HeaderCarrier struct {
 	*rest.Context
 }
 
-// Ensure HeaderCarrier strictly follows the OpenTelemetry interface at compile time.
-var _ propagation.TextMapCarrier = &HeaderCarrier{}
+// McpHeaderCarrier implements propagation.TextMapCarrier for MCP/HTTP requests.
+type McpHeaderCarrier struct {
+	*mcp.Context
+}
 
-// NewTraceCarrier is a factory function that detects the context type (REST vs gRPC)
+// Ensure carriers strictly follow the OpenTelemetry interface at compile time.
+var (
+	_ propagation.TextMapCarrier = &HeaderCarrier{}
+	_ propagation.TextMapCarrier = &McpHeaderCarrier{}
+)
+
+// NewTraceCarrier is a factory function that detects the context type (REST/MCP/gRPC)
 // and returns the appropriate carrier for trace propagation.
 func NewTraceCarrier(ctx context.Context) propagation.TextMapCarrier {
-	// If the context is a REST context, use the HTTP header carrier.
-	if rtx, ok := ctx.(*rest.Context); ok {
-		return &HeaderCarrier{rtx}
+	switch c := ctx.(type) {
+	case *rest.Context:
+		return &HeaderCarrier{c}
+	case *mcp.Context:
+		return &McpHeaderCarrier{c}
+	default:
+		md, ok := metadata.FromIncomingContext(ctx)
+		if ok {
+			return &MetadataCarrier{md: &md}
+		}
+		return &MetadataCarrier{md: &metadata.MD{}}
 	}
-	// If it's a gRPC context, extract incoming metadata.
-	md, ok := metadata.FromIncomingContext(ctx)
-	if ok {
-		return &MetadataCarrier{md: &md}
-	}
-	// Fallback to an empty metadata carrier if no headers are present.
-	return &MetadataCarrier{md: &metadata.MD{}}
 }
 
 // --- MetadataCarrier Implementation (gRPC) ---
@@ -87,6 +97,31 @@ func (c *HeaderCarrier) Keys() []string {
 	for key := range headers {
 		out = append(out, key)
 	}
-	// Note: Returns out to properly list keys found.
+	return out
+}
+
+// --- McpHeaderCarrier Implementation (MCP/HTTP) ---
+
+// Get retrieves a value from MCP request headers.
+func (c *McpHeaderCarrier) Get(key string) string {
+	value := c.Header(key)
+	if len(value) == 0 {
+		return ""
+	}
+	return value
+}
+
+// Set writes a trace header into the MCP context headers.
+func (c *McpHeaderCarrier) Set(key string, value string) {
+	c.SetHeader(key, value)
+}
+
+// Keys identifies all header keys present in the MCP request.
+func (c *McpHeaderCarrier) Keys() []string {
+	headers := c.Headers()
+	out := make([]string, 0, len(headers))
+	for key := range headers {
+		out = append(out, key)
+	}
 	return out
 }
