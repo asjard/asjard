@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/asjard/asjard/v2/core/server"
 	mtrace "github.com/asjard/asjard/v2/core/trace"
-	"github.com/asjard/asjard/v2/pkg/server/mcp"
 	"github.com/asjard/asjard/v2/pkg/server/rest"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel"
@@ -44,13 +44,25 @@ func TestTraceInterceptorDoesNotCycleProtocolContext(t *testing.T) {
 		require.NoError(t, err)
 	})
 
-	t.Run("mcp", func(t *testing.T) {
-		mtx := mcp.NewContext(context.Background(), http.Header{})
-		_, err := interceptor(mtx, nil, info, func(ctx context.Context, _ any) (any, error) {
+	t.Run("spanParentContext", func(t *testing.T) {
+		parent := &fakeSpanParent{ctx: context.Background()}
+		_, err := interceptor(parent, nil, info, func(ctx context.Context, _ any) (any, error) {
 			_ = ctx.Value("probe")
 			require.True(t, oteltrace.SpanContextFromContext(ctx).IsValid())
+			require.True(t, oteltrace.SpanContextFromContext(parent.ctx).IsValid())
 			return nil, nil
 		})
 		require.NoError(t, err)
 	})
 }
+
+type fakeSpanParent struct {
+	ctx context.Context
+}
+
+func (f *fakeSpanParent) Deadline() (time.Time, bool)       { return f.ctx.Deadline() }
+func (f *fakeSpanParent) Done() <-chan struct{}              { return f.ctx.Done() }
+func (f *fakeSpanParent) Err() error                         { return f.ctx.Err() }
+func (f *fakeSpanParent) Value(key any) any                  { return f.ctx.Value(key) }
+func (f *fakeSpanParent) Context() context.Context           { return f.ctx }
+func (f *fakeSpanParent) WithContext(ctx context.Context)    { f.ctx = ctx }

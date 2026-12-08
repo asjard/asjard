@@ -12,10 +12,15 @@ import (
 	"github.com/asjard/asjard/v2/pkg/client/grpc"
 	"github.com/asjard/asjard/v2/pkg/protobuf/healthpb"
 	"github.com/asjard/asjard/v2/pkg/protobuf/requestpb"
-	"github.com/asjard/asjard/v2/pkg/server/mcp"
 	"github.com/asjard/asjard/v2/pkg/server/rest"
 	"github.com/asjard/asjard/v2/utils"
 )
+
+// headerCarrier is satisfied by protocol contexts that expose HTTP-like headers
+// (e.g. *mcp.Context) without importing those packages here.
+type headerCarrier interface {
+	Headers() map[string][]string
+}
 
 const (
 	// AccessLogInterceptorName is the unique identifier for this interceptor.
@@ -89,14 +94,13 @@ func (al *AccessLog) Interceptor() server.UnaryServerInterceptor {
 		fields = append(fields, []any{"protocol", info.Protocol}...)
 		fields = append(fields, []any{"full_method", info.FullMethod}...)
 
-		switch c := ctx.(type) {
-		case *rest.Context:
-			fields = append(fields, []any{"header", c.Headers()}...)
-			fields = append(fields, []any{"method", string(c.Request().Method)}...)
-			fields = append(fields, []any{"path", string(c.Request().URL.String())}...)
-			ctx = ctx.(*rest.Context).Context()
-		case *mcp.Context:
-			fields = append(fields, []any{"header", c.Headers()}...)
+		if rtx, ok := ctx.(*rest.Context); ok {
+			fields = append(fields, []any{"header", rtx.Headers()}...)
+			fields = append(fields, []any{"method", string(rtx.Request().Method)}...)
+			fields = append(fields, []any{"path", string(rtx.Request().URL.String())}...)
+			ctx = rtx.Context()
+		} else if hctx, ok := ctx.(headerCarrier); ok {
+			fields = append(fields, []any{"header", hctx.Headers()}...)
 		}
 
 		//  Record post-execution metrics (latency, success, error details).
