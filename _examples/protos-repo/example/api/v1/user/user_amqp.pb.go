@@ -7,10 +7,14 @@
 package user
 
 import (
+	context "context"
 	bootstrap "github.com/asjard/asjard/v2/core/bootstrap"
+	server "github.com/asjard/asjard/v2/core/server"
 	xamqp1 "github.com/asjard/asjard/v2/pkg/server/xamqp"
 	xamqp "github.com/asjard/asjard/v2/pkg/stores/xamqp"
 	amqp091_go "github.com/rabbitmq/amqp091-go"
+	proto "google.golang.org/protobuf/proto"
+	common "protos-repo/common/common"
 	sync "sync"
 )
 
@@ -87,7 +91,71 @@ func (c *UserAmqpClient) GetChannel() (*amqp091_go.Channel, error) {
 	return c.ClientConn.Channel()
 }
 
-const ()
+// AsyncDel removes the user record async
+func (c *UserAmqpClient) AsyncDel(ctx context.Context, in *common.ReqWithName, opts ...xamqp1.PublishOption) error {
+	options := &xamqp1.PublishOptions{}
+	for _, opt := range opts {
+		opt(options)
+	}
+	payload, err := proto.Marshal(in)
+	if err != nil {
+		return err
+	}
+	conn, err := xamqp.Client(xamqp.WithClientName(c.options.clientName))
+	if err != nil {
+		return err
+	}
+	ch, err := conn.Channel()
+	if err != nil {
+		return err
+	}
+	defer ch.Close()
+	return ch.Publish(options.Exchange, options.Key, options.Mandatory, options.Immediate, amqp091_go.Publishing{
+		ContentType:   "application/protobuf",
+		Headers:       xamqp1.MergePublishHeaders(ctx, options.Headers),
+		DeliveryMode:  options.DeliveryMode,
+		Priority:      options.Priority,
+		CorrelationId: options.CorrelationId,
+		ReplyTo:       options.ReplyTo,
+		Expiration:    options.Expiration,
+		MessageId:     options.MessageId,
+		Type:          options.Type,
+		UserId:        options.UserId,
+		AppId:         options.AppId,
+		Body:          payload,
+	})
+}
+
+// AsyncDel removes the user record async
+func _User_AsyncDel_AmqpHandler(ctx *xamqp1.Context, srv any, interceptor server.UnaryServerInterceptor) (any, error) {
+	in := new(common.ReqWithName)
+	if err := proto.Unmarshal(ctx.Body(), in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserServer).AsyncDel(ctx, in)
+	}
+	info := &server.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: User_AsyncDel_FullMethodName,
+		Protocol:   xamqp1.Protocol,
+	}
+	handler := func(ctx context.Context, req any) (any, error) {
+		return srv.(UserServer).AsyncDel(ctx, in)
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+const (
+	User_AsyncDel_Route       = "AsyncDel"
+	User_AsyncDel_Route_Retry = "AsyncDel_Retry"
+	User_AsyncDel_Queue       = "api.v1.docs.example.User.AsyncDel"
+	User_AsyncDel_Queue_Retry = "api.v1.docs.example.User.AsyncDel_Retry"
+	User_AsyncDel_Queue_Delay = "api.v1.docs.example.User.AsyncDel_Delay"
+	User_AsyncDel_Route_Delay = "AsyncDel_Delay"
+	User_Exchange             = "api.v1.docs.example.User"
+	User_Exchange_Retry       = "api.v1.docs.example.User_Retry"
+)
 
 // UserAmqpServiceDesc is the xamqp1.ServiceDesc for User service.
 // It's only intended for direct use with xamqp1.AddHandler,
@@ -100,5 +168,14 @@ const ()
 var UserAmqpServiceDesc = xamqp1.ServiceDesc{
 	ServiceName: "api.v1.docs.example.User",
 	HandlerType: (*UserServer)(nil),
-	Methods:     []xamqp1.MethodDesc{},
+	Methods: []xamqp1.MethodDesc{
+		{
+			Queue:       User_AsyncDel_Queue,
+			Handler:     _User_AsyncDel_AmqpHandler,
+			Kind:        "direct",
+			Exchange:    User_Exchange,
+			Route:       User_AsyncDel_Route,
+			ContentType: "application/protobuf",
+		},
+	},
 }

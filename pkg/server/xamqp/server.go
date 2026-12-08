@@ -355,7 +355,7 @@ func (s *AmqpServer) run(ch *amqp.Channel, msgs <-chan amqp.Delivery, svc Handle
 			}()
 			// Execute business logic via the descriptor's handler.
 			// Success results in an Ack, failure results in an Nack
-			if _, err := method.Handler(&Context{Context: context.Background(), task: msg}, svc, s.options.Interceptor); err == nil {
+			if _, err := method.Handler(NewContext(context.Background(), msg), svc, s.options.Interceptor); err == nil {
 				msg.Ack(false)
 			} else {
 				s.retry(msg, method)
@@ -429,11 +429,14 @@ func (s *AmqpServer) backoffRetry(msg amqp.Delivery, method MethodDesc) {
 }
 
 func (s *AmqpServer) retryPublish(msg amqp.Delivery, method MethodDesc, count, delay int32) {
+	headers := amqp.Table{}
+	for k, v := range msg.Headers {
+		headers[k] = v
+	}
+	headers["x-delay"] = int64(delay)
+	headers[retryHeaderKey] = count + 1
 	if err := s.ch.Publish(method.RetryExchange, method.RetryRoute, false, false, amqp.Publishing{
-		Headers: amqp.Table{
-			"x-delay":      int64(delay),
-			retryHeaderKey: count + 1,
-		},
+		Headers:      headers,
 		Body:         msg.Body,
 		ContentType:  method.ContentType,
 		DeliveryMode: amqp.Persistent,

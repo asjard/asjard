@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"protos-repo/example/api/v1/user"
 
 	"svc-example/datas"
 
@@ -13,6 +14,8 @@ import (
 type Svcs struct {
 	UserSvc           *UserSvc
 	UserCreditCardSvc *datas.UserCreditCard
+
+	UserMQ *user.UserAmqpClient
 }
 type ServiceContext struct {
 	*Svcs
@@ -24,6 +27,7 @@ func NewServiceContext() *ServiceContext {
 	s.Svcs = &Svcs{
 		UserSvc:           NewUserSvc(),
 		UserCreditCardSvc: &datas.UserCreditCard{},
+		UserMQ:            user.NewUserAmqpClient(),
 	}
 	return s
 }

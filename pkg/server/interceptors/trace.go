@@ -8,13 +8,20 @@ import (
 	"github.com/asjard/asjard/v2/core/runtime"
 	"github.com/asjard/asjard/v2/core/server"
 	mtrace "github.com/asjard/asjard/v2/core/trace"
-	"github.com/asjard/asjard/v2/pkg/server/mcp"
 	"github.com/asjard/asjard/v2/pkg/server/rest"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 	"go.opentelemetry.io/otel/trace"
 )
+
+// spanParentContext is implemented by protocol contexts that keep a mutable parent
+// (REST/MCP/AMQP) so the interceptor can attach a span without replacing the
+// protocol-specific context value passed to handlers.
+type spanParentContext interface {
+	Context() context.Context
+	WithContext(context.Context)
+}
 
 const (
 	// TraceInterceptorName is the unique identifier for the tracing interceptor.
@@ -77,19 +84,22 @@ func (t *Trace) Interceptor() server.UnaryServerInterceptor {
 		t.propagator.Inject(tx, carrier)
 
 		// Keep protocol-specific contexts so downstream code can still type-assert
-		// (*rest.Context / *mcp.Context) for headers; only attach the span to the parent.
-		switch c := ctx.(type) {
-		case *rest.Context:
-			c.WithContext(trace.ContextWithSpanContext(c.Context(), trace.SpanContextFromContext(tx)))
+		// (*rest.Context / *mcp.Context / *xamqp.Context) for headers.
+		// Attach the span onto the underlying parent only — never WithContext(tx),
+		// because tx's parent chain already contains the protocol context and would
+		// recurse forever in Value().
+		if rtx, ok := ctx.(*rest.Context); ok {
+			rtx.WithContext(trace.ContextWithSpan(rtx.Context(), span))
 			// Attach TraceID to REST user values so it can be sent back in HTTP headers.
-			c.SetUserValue(rest.HeaderResponseRequestID, span.SpanContext().TraceID().String())
-			c.SetUserValue(rest.HeaderResponseRequestMethod, info.FullMethod)
-			return handler(c, req)
-		case *mcp.Context:
-			c.WithContext(trace.ContextWithSpanContext(c.Context(), trace.SpanContextFromContext(tx)))
-			return handler(c, req)
-		default:
-			return handler(trace.ContextWithRemoteSpanContext(tx, trace.SpanContextFromContext(tx)), req)
+			rtx.SetUserValue(rest.HeaderResponseRequestID, span.SpanContext().TraceID().String())
+			rtx.SetUserValue(rest.HeaderResponseRequestMethod, info.FullMethod)
+			return handler(rtx, req)
 		}
+		if parentCtx, ok := ctx.(spanParentContext); ok {
+			parentCtx.WithContext(trace.ContextWithSpan(parentCtx.Context(), span))
+			return handler(ctx, req)
+		}
+		// gRPC and other protocols: pass the span context from Start so Inject/downstream see it.
+		return handler(tx, req)
 	}
 }

@@ -427,7 +427,7 @@ func (g *amqpGenerator) genServiceMethodClient(service *protogen.Service, client
 	default:
 		g.gen.P("ContentType:\"application/protobuf\",")
 	}
-	g.gen.P("Headers: options.Headers,")
+	g.gen.P("Headers: ", xamqpPackage.Ident("MergePublishHeaders"), "(ctx, options.Headers),")
 	g.gen.P("DeliveryMode: options.DeliveryMode,")
 	g.gen.P("Priority: options.Priority,")
 	g.gen.P("CorrelationId: options.CorrelationId,")

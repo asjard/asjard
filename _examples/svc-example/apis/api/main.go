@@ -9,6 +9,7 @@ import (
 	"github.com/asjard/asjard/v2"
 	"github.com/asjard/asjard/v2/pkg/server/grpc"
 	"github.com/asjard/asjard/v2/pkg/server/rest"
+	"github.com/asjard/asjard/v2/pkg/server/xamqp"
 )
 
 func main() {
@@ -17,10 +18,13 @@ func main() {
 	svcCtx := services.NewServiceContext()
 
 	if err := server.AddHandlers(grpc.Protocol,
-		apiv1.NewUserAPI(svcCtx),
 		apiv1.NewHelloAPI(),
 		&apiv1.ConfigAPI{},
 		&apiv1.SampleAPI{}); err != nil {
+		log.Fatal(err)
+	}
+
+	if err := server.AddHandler(apiv1.NewUserAPI(svcCtx), grpc.Protocol, xamqp.Protocol); err != nil {
 		log.Fatal(err)
 	}
 

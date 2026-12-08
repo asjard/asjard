@@ -2,7 +2,9 @@ package trace
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"strings"
 
 	"go.opentelemetry.io/otel/propagation"
 	"google.golang.org/grpc/metadata"
@@ -14,7 +16,8 @@ type MetadataCarrier struct {
 	md *metadata.MD
 }
 
-// TraceCarrier is implemented by protocol contexts (e.g. *rest.Context, *mcp.Context)
+// TraceCarrier is implemented by protocol contexts
+// (e.g. *rest.Context, *mcp.Context, *xamqp.Context)
 // that can expose an OpenTelemetry text-map carrier for extract/inject.
 type TraceCarrier interface {
 	GetTraceCarrier() propagation.TextMapCarrier
@@ -29,15 +32,20 @@ type TextMapCarrier struct {
 // The underlying header map must be non-nil before Set is called.
 type HttpHeaderCarrier http.Header
 
+// AnyMapCarrier adapts map[string]any as a propagation.TextMapCarrier
+// (e.g. AMQP message headers). The underlying map must be non-nil before Set.
+type AnyMapCarrier map[string]any
+
 // Ensure carriers strictly follow the OpenTelemetry interface at compile time.
 var (
 	_ propagation.TextMapCarrier = (*TextMapCarrier)(nil)
 	_ propagation.TextMapCarrier = (*MetadataCarrier)(nil)
 	_ propagation.TextMapCarrier = HttpHeaderCarrier(nil)
+	_ propagation.TextMapCarrier = AnyMapCarrier(nil)
 )
 
 // NewTraceCarrier detects the context type and returns a carrier for trace propagation.
-// Prefer TraceCarrier (REST/MCP); otherwise use incoming gRPC metadata.
+// Prefer TraceCarrier (REST/MCP/AMQP); otherwise use incoming gRPC metadata.
 func NewTraceCarrier(ctx context.Context) propagation.TextMapCarrier {
 	if carrier, ok := ctx.(TraceCarrier); ok {
 		return &TextMapCarrier{carrier: carrier.GetTraceCarrier()}
@@ -120,4 +128,50 @@ func (c HttpHeaderCarrier) Keys() []string {
 		keys = append(keys, k)
 	}
 	return keys
+}
+
+// --- AnyMapCarrier (AMQP-style headers) ---
+
+// Get returns the string form of a header value. Lookup is case-insensitive.
+func (c AnyMapCarrier) Get(key string) string {
+	if c == nil {
+		return ""
+	}
+	if v, ok := c[key]; ok {
+		return anyToString(v)
+	}
+	for k, v := range c {
+		if strings.EqualFold(k, key) {
+			return anyToString(v)
+		}
+	}
+	return ""
+}
+
+// Set stores a string header value using the provided key.
+func (c AnyMapCarrier) Set(key, value string) {
+	c[key] = value
+}
+
+// Keys returns all header names present in the map.
+func (c AnyMapCarrier) Keys() []string {
+	keys := make([]string, 0, len(c))
+	for k := range c {
+		keys = append(keys, k)
+	}
+	return keys
+}
+
+func anyToString(v any) string {
+	if v == nil {
+		return ""
+	}
+	switch t := v.(type) {
+	case string:
+		return t
+	case []byte:
+		return string(t)
+	default:
+		return fmt.Sprint(t)
+	}
 }

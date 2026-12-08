@@ -8,6 +8,7 @@ option go_package = "protos-repo/example/api/v1/user";
 
 import "github.com/asjard/protobuf/http.proto";
 import "github.com/asjard/protobuf/mcp.proto";
+import "github.com/asjard/protobuf/mq.proto";
 import "github.com/asjard/protobuf/validate.proto";
 
 import "protos-repo/common/common.proto";
@@ -66,6 +67,12 @@ service User {
             delete : '/{name}'
         };
         option (asjard.api.mcp_tool) = {
+        };
+    };
+
+    // AsyncDel removes the user record async
+    rpc AsyncDel(api.common.ReqWithName) returns (api.common.Empty) {
+        option (asjard.api.mq) = {
         };
     };
 

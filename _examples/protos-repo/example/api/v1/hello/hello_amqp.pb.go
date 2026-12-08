@@ -16,13 +16,10 @@
 package hello
 
 import (
-	context "context"
 	bootstrap "github.com/asjard/asjard/v2/core/bootstrap"
-	server "github.com/asjard/asjard/v2/core/server"
 	xamqp1 "github.com/asjard/asjard/v2/pkg/server/xamqp"
 	xamqp "github.com/asjard/asjard/v2/pkg/stores/xamqp"
 	amqp091_go "github.com/rabbitmq/amqp091-go"
-	proto "google.golang.org/protobuf/proto"
 	sync "sync"
 )
 
@@ -99,81 +96,7 @@ func (c *HelloAmqpClient) GetChannel() (*amqp091_go.Channel, error) {
 	return c.ClientConn.Channel()
 }
 
-// 可以对整个服务定义路由信息
-// option(asjard.api.serviceHttp) = {api: "api", versin: "v1", group:"hello", writer_name: "custome_writer"}
-// 功能描述,
-// 支持markdown
-// 可渲染在openapi文档的接口描述中
-// 渲染在rest服务的路由描述中
-func (c *HelloAmqpClient) Say(ctx context.Context, in *SayReq, opts ...xamqp1.PublishOption) error {
-	options := &xamqp1.PublishOptions{}
-	for _, opt := range opts {
-		opt(options)
-	}
-	payload, err := proto.Marshal(in)
-	if err != nil {
-		return err
-	}
-	conn, err := xamqp.Client(xamqp.WithClientName(c.options.clientName))
-	if err != nil {
-		return err
-	}
-	ch, err := conn.Channel()
-	if err != nil {
-		return err
-	}
-	defer ch.Close()
-	return ch.Publish(options.Exchange, options.Key, options.Mandatory, options.Immediate, amqp091_go.Publishing{
-		ContentType:   "application/protobuf",
-		Headers:       options.Headers,
-		DeliveryMode:  options.DeliveryMode,
-		Priority:      options.Priority,
-		CorrelationId: options.CorrelationId,
-		ReplyTo:       options.ReplyTo,
-		Expiration:    options.Expiration,
-		MessageId:     options.MessageId,
-		Type:          options.Type,
-		UserId:        options.UserId,
-		AppId:         options.AppId,
-		Body:          payload,
-	})
-}
-
-// 可以对整个服务定义路由信息
-// option(asjard.api.serviceHttp) = {api: "api", versin: "v1", group:"hello", writer_name: "custome_writer"}
-// 功能描述,
-// 支持markdown
-// 可渲染在openapi文档的接口描述中
-// 渲染在rest服务的路由描述中
-func _Hello_Say_AmqpHandler(ctx *xamqp1.Context, srv any, interceptor server.UnaryServerInterceptor) (any, error) {
-	in := new(SayReq)
-	if err := proto.Unmarshal(ctx.Body(), in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(HelloServer).Say(ctx, in)
-	}
-	info := &server.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Hello_Say_FullMethodName,
-		Protocol:   xamqp1.Protocol,
-	}
-	handler := func(ctx context.Context, req any) (any, error) {
-		return srv.(HelloServer).Say(ctx, in)
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-const (
-	Hello_Say_Route       = "Say"
-	Hello_Say_Route_Retry = "Say_Retry"
-	Hello_Say_Queue       = "api.v1.docs.example.Hello.Say"
-	Hello_Say_Queue_Retry = "api.v1.docs.example.Hello.Say_Retry"
-	Hello_Say_Queue_Delay = "api.v1.docs.example.Hello.Say_Delay"
-	Hello_Say_Route_Delay = "Say_Delay"
-	Hello_Exchange        = "api.v1.docs.example.Hello"
-	Hello_Exchange_Retry  = "api.v1.docs.example.Hello_Retry"
-)
+const ()
 
 // HelloAmqpServiceDesc is the xamqp1.ServiceDesc for Hello service.
 // It's only intended for direct use with xamqp1.AddHandler,
@@ -185,14 +108,5 @@ const (
 var HelloAmqpServiceDesc = xamqp1.ServiceDesc{
 	ServiceName: "api.v1.docs.example.Hello",
 	HandlerType: (*HelloServer)(nil),
-	Methods: []xamqp1.MethodDesc{
-		{
-			Queue:       Hello_Say_Queue,
-			Handler:     _Hello_Say_AmqpHandler,
-			Kind:        "direct",
-			Exchange:    Hello_Exchange,
-			Route:       Hello_Say_Route,
-			ContentType: "application/protobuf",
-		},
-	},
+	Methods:     []xamqp1.MethodDesc{},
 }

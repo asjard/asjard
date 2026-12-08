@@ -72,6 +72,11 @@ func (api *UserAPI) Del(ctx context.Context, in *common.ReqWithName) (*common.Em
 	return api.client.Del(ctx, in)
 }
 
+// AsyncDel removes the user record async
+func (api *UserAPI) AsyncDel(ctx context.Context, in *common.ReqWithName) (*common.Empty, error) {
+	return api.client.AsyncDel(ctx, in)
+}
+
 // Search filters users with pagination support.
 // Note: Search results are typically cached at the 'Group' level
 // with shorter TTLs compared to individual 'Get' records.

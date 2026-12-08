@@ -32,6 +32,16 @@ func TestHttpHeaderCarrier(t *testing.T) {
 	require.Contains(t, h.Keys(), "Baggage")
 }
 
+func TestAnyMapCarrier(t *testing.T) {
+	h := AnyMapCarrier{"Traceparent": "00-map"}
+	require.Equal(t, "00-map", h.Get("traceparent"))
+	require.Empty(t, h.Get("missing"))
+	h.Set("baggage", "c")
+	require.Equal(t, "c", h.Get("baggage"))
+	require.Contains(t, h.Keys(), "Traceparent")
+	require.Contains(t, h.Keys(), "baggage")
+}
+
 type fakeTraceCarrier struct {
 	h http.Header
 }

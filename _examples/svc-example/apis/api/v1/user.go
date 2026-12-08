@@ -9,8 +9,10 @@ import (
 	"svc-example/datas/models"
 	"svc-example/services"
 
+	"github.com/asjard/asjard/v2/core/logger"
 	"github.com/asjard/asjard/v2/pkg/server/grpc"
 	"github.com/asjard/asjard/v2/pkg/server/rest"
+	"github.com/asjard/asjard/v2/pkg/server/xamqp"
 )
 
 type UserAPI struct {
@@ -23,8 +25,9 @@ func NewUserAPI(svcCtx *services.ServiceContext) *UserAPI {
 	return &UserAPI{ServiceContext: svcCtx}
 }
 
-func (api *UserAPI) GrpcServiceDesc() *grpc.ServiceDesc { return &user.User_ServiceDesc }
-func (api *UserAPI) RestServiceDesc() *rest.ServiceDesc { return &user.UserRestServiceDesc }
+func (api *UserAPI) GrpcServiceDesc() *grpc.ServiceDesc  { return &user.User_ServiceDesc }
+func (api *UserAPI) RestServiceDesc() *rest.ServiceDesc  { return &user.UserRestServiceDesc }
+func (api *UserAPI) AmqpServiceDesc() *xamqp.ServiceDesc { return &user.UserAmqpServiceDesc }
 
 // Create persists a new user record.
 // In Asjard, this method typically uses 'SetData' to pre-allocate IDs
@@ -60,6 +63,13 @@ func (api *UserAPI) Update(ctx context.Context, in *user.UserReq) (*cpb.Empty, e
 // Del removes the user record from the persistent store and
 // synchronously purges associated entries from all cache levels.
 func (api *UserAPI) Del(ctx context.Context, in *cpb.ReqWithName) (*cpb.Empty, error) {
+	return &cpb.Empty{}, api.UserMQ.AsyncDel(ctx, in, xamqp.WithPublishExchange(user.User_Exchange), xamqp.WithPublishKey(user.User_AsyncDel_Route))
+}
+
+// Del removes the user record from the persistent store and
+// synchronously purges associated entries from all cache levels.
+func (api *UserAPI) AsyncDel(ctx context.Context, in *cpb.ReqWithName) (*cpb.Empty, error) {
+	logger.L(ctx).Info("----", "ctx", ctx)
 	return &cpb.Empty{}, api.UserSvc.DoWithTransaction(ctx, func(ctx context.Context) error {
 		if err := api.UserCreditCardSvc.RemoveByUser(ctx, in.Name); err != nil {
 			return err

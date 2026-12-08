@@ -21,6 +21,10 @@ import (
 	codes "google.golang.org/grpc/codes"
 )
 
+func (m *Empty) IsValid(parentFieldName, fullMethod string) error {
+	return nil
+}
+
 // IsValid Params validate
 func (m *SayReq) IsValid(parentFieldName, fullMethod string) error {
 	v := validatepb.DefaultValidator

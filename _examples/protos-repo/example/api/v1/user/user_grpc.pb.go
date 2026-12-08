@@ -24,6 +24,7 @@ const (
 	User_Get_FullMethodName              = "/api.v1.docs.example.User/Get"
 	User_Update_FullMethodName           = "/api.v1.docs.example.User/Update"
 	User_Del_FullMethodName              = "/api.v1.docs.example.User/Del"
+	User_AsyncDel_FullMethodName         = "/api.v1.docs.example.User/AsyncDel"
 	User_Search_FullMethodName           = "/api.v1.docs.example.User/Search"
 	User_AddCreditCard_FullMethodName    = "/api.v1.docs.example.User/AddCreditCard"
 	User_RemoveCreditCard_FullMethodName = "/api.v1.docs.example.User/RemoveCreditCard"
@@ -50,6 +51,8 @@ type UserClient interface {
 	// Del removes the user record from the persistent store and
 	// synchronously purges associated entries from all cache levels.
 	Del(ctx context.Context, in *common.ReqWithName, opts ...grpc.CallOption) (*common.Empty, error)
+	// AsyncDel removes the user record async
+	AsyncDel(ctx context.Context, in *common.ReqWithName, opts ...grpc.CallOption) (*common.Empty, error)
 	// Search filters users with pagination support.
 	// Note: Search results are typically cached at the 'Group' level
 	// with shorter TTLs compared to individual 'Get' records.
@@ -105,6 +108,15 @@ func (c *userClient) Update(ctx context.Context, in *UserReq, opts ...grpc.CallO
 func (c *userClient) Del(ctx context.Context, in *common.ReqWithName, opts ...grpc.CallOption) (*common.Empty, error) {
 	out := new(common.Empty)
 	err := c.cc.Invoke(ctx, User_Del_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *userClient) AsyncDel(ctx context.Context, in *common.ReqWithName, opts ...grpc.CallOption) (*common.Empty, error) {
+	out := new(common.Empty)
+	err := c.cc.Invoke(ctx, User_AsyncDel_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -175,6 +187,8 @@ type UserServer interface {
 	// Del removes the user record from the persistent store and
 	// synchronously purges associated entries from all cache levels.
 	Del(context.Context, *common.ReqWithName) (*common.Empty, error)
+	// AsyncDel removes the user record async
+	AsyncDel(context.Context, *common.ReqWithName) (*common.Empty, error)
 	// Search filters users with pagination support.
 	// Note: Search results are typically cached at the 'Group' level
 	// with shorter TTLs compared to individual 'Get' records.
@@ -208,6 +222,9 @@ func (UnimplementedUserServer) Update(context.Context, *UserReq) (*common.Empty,
 }
 func (UnimplementedUserServer) Del(context.Context, *common.ReqWithName) (*common.Empty, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Del not implemented")
+}
+func (UnimplementedUserServer) AsyncDel(context.Context, *common.ReqWithName) (*common.Empty, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AsyncDel not implemented")
 }
 func (UnimplementedUserServer) Search(context.Context, *UserSearchReq) (*UserList, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Search not implemented")
@@ -305,6 +322,24 @@ func _User_Del_Handler(srv interface{}, ctx context.Context, dec func(interface{
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(UserServer).Del(ctx, req.(*common.ReqWithName))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _User_AsyncDel_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(common.ReqWithName)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserServer).AsyncDel(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: User_AsyncDel_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserServer).AsyncDel(ctx, req.(*common.ReqWithName))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -421,6 +456,10 @@ var User_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Del",
 			Handler:    _User_Del_Handler,
+		},
+		{
+			MethodName: "AsyncDel",
+			Handler:    _User_AsyncDel_Handler,
 		},
 		{
 			MethodName: "Search",
