@@ -53,7 +53,7 @@ asjard:
     ## 全局通用协议无关拦截器
     # interceptors: ""
     ## 全局内建默认拦截器
-    # builtInInterceptors: panic,rest2RpcContext,validate,errLog,slowLog,cycleChainInterceptor
+    # builtInInterceptors: panic,outgoingContext,validate,errLog,slowLog,cycleChainInterceptor
     ## 指定协议的配置
     grpc:
       ## grpc的拦截器

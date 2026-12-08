@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/asjard/asjard/v2/core/trace"
 	"github.com/stretchr/testify/require"
 )
 
@@ -66,4 +67,17 @@ func TestContextAfterClose(t *testing.T) {
 		_ = c.Context()
 		_ = c.Value("missing")
 	})
+}
+
+func TestContextGetTraceCarrier(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/test", nil)
+	req.Header.Set("Traceparent", "00-rest")
+	c := NewContext(req, httptest.NewRecorder())
+	t.Cleanup(c.Close)
+
+	require.Implements(t, (*trace.TraceCarrier)(nil), c)
+	carrier := trace.NewTraceCarrier(c)
+	require.Equal(t, "00-rest", carrier.Get("traceparent"))
+	carrier.Set("baggage", "rest-b")
+	require.Equal(t, "rest-b", c.Header("baggage"))
 }

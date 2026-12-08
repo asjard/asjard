@@ -25,9 +25,9 @@ asjard:
           - name: grpc://servicesName/method
             timeout: 1000
           - name: //serviceName
-      ## rest to grpc interceptor
-      rest2RpcContext:
-        ## Allows injection of request headers from rest into grpc
+      ## bridge REST/MCP headers into outgoing gRPC metadata
+      outgoingContext:
+        ## Allows injection of request headers into grpc
         # allowHeaders: ""
         ## builtin allow headers
         # builtInAllowHeaders:
@@ -35,8 +35,9 @@ asjard:
         #   - x-request-az
         #   - x-request-id
         #   - x-request-instance
-        #   - x-forward-for
-        #   - traceparent
+        #   - X-Forwarded-For
+        #   - Traceparent
+        #   - Authorization
       ## error log client interceptor
       errLog:
         enabled: false

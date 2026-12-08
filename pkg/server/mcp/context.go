@@ -5,6 +5,9 @@ import (
 	"maps"
 	"net/http"
 	"time"
+
+	"github.com/asjard/asjard/v2/core/trace"
+	"go.opentelemetry.io/otel/propagation"
 )
 
 // Context wraps the request context and HTTP headers so handlers/interceptors
@@ -14,7 +17,10 @@ type Context struct {
 	header http.Header
 }
 
+var _ trace.TraceCarrier = (*Context)(nil)
+
 // NewContext returns a Context that implements context.Context and carries headers.
+// header is cloned; a nil header becomes an empty non-nil map so SetHeader/trace inject are safe.
 func NewContext(parent context.Context, header http.Header) *Context {
 	if parent == nil {
 		parent = context.Background()
@@ -26,6 +32,11 @@ func NewContext(parent context.Context, header http.Header) *Context {
 		c.header = make(http.Header)
 	}
 	return c
+}
+
+// GetTraceCarrier exposes request headers for OpenTelemetry extract/inject.
+func (c *Context) GetTraceCarrier() propagation.TextMapCarrier {
+	return trace.HttpHeaderCarrier(c.header)
 }
 
 // Context returns the underlying parent context.
@@ -68,10 +79,10 @@ func (c *Context) SetHeader(key, value string) {
 
 // Headers returns a copy of all request headers.
 func (c *Context) Headers() map[string][]string {
-	res := make(map[string][]string)
 	if c == nil || c.header == nil {
-		return res
+		return make(map[string][]string)
 	}
+	res := make(map[string][]string, len(c.header))
 	maps.Copy(res, c.header)
 	return res
 }

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/asjard/asjard/v2/core/trace"
 	"github.com/stretchr/testify/require"
 )
 
@@ -48,4 +49,24 @@ func TestContextWithContextAndSetHeader(t *testing.T) {
 	ctx.WithContext(child)
 	require.Equal(t, "1", ctx.Value("span"))
 	require.Equal(t, child, ctx.Context())
+}
+
+func TestContextGetTraceCarrier(t *testing.T) {
+	ctx := NewContext(context.Background(), http.Header{
+		"Traceparent": []string{"00-mcp"},
+	})
+	require.Implements(t, (*trace.TraceCarrier)(nil), ctx)
+
+	carrier := trace.NewTraceCarrier(ctx)
+	require.Equal(t, "00-mcp", carrier.Get("traceparent"))
+	carrier.Set("baggage", "mcp-b")
+	// Inject writes the same header map used by Header()/outgoingContext.
+	require.Equal(t, "mcp-b", ctx.Header("baggage"))
+	require.Equal(t, "00-mcp", ctx.GetTraceCarrier().Get("traceparent"))
+}
+
+func TestContextHeadersNilReceiver(t *testing.T) {
+	var ctx *Context
+	require.Empty(t, ctx.Headers())
+	require.Empty(t, ctx.Header("Authorization"))
 }

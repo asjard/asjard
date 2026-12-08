@@ -80,7 +80,7 @@ func TestCycleChainInterceptor(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestRest2RpcContextPropagatesHTTPCancel(t *testing.T) {
+func TestOutgoingContextPropagatesHTTPCancel(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/openapi/v1/payouts/create", nil)
 	req.Header.Set("Authorization", "OPENAPI merchantA:token")
 	parent, cancel := context.WithCancel(req.Context())
@@ -88,7 +88,7 @@ func TestRest2RpcContextPropagatesHTTPCancel(t *testing.T) {
 	rtx := rest.NewContext(req, httptest.NewRecorder())
 	t.Cleanup(rtx.Close)
 
-	interceptor := (&Rest2RpcContext{cfg: defaultRest2RpcContextConfig.complete()}).Interceptor()
+	interceptor := (&OutgoingContext{cfg: defaultOutgoingContextConfig.complete()}).Interceptor()
 	cancel()
 	err := interceptor(rtx, "/openapi.v1.trade.PayoutChannel/Create", nil, nil, fakeConn{protocol: "grpc", service: "svc"},
 		func(ctx context.Context, _ string, _, _ any, _ client.ClientConnInterface) error {
@@ -100,7 +100,7 @@ func TestRest2RpcContextPropagatesHTTPCancel(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 }
 
-func TestRest2RpcContextPropagatesMCPHeaders(t *testing.T) {
+func TestOutgoingContextPropagatesMCPHeaders(t *testing.T) {
 	parent, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	mtx := mcp.NewContext(parent, http.Header{
@@ -108,7 +108,7 @@ func TestRest2RpcContextPropagatesMCPHeaders(t *testing.T) {
 		"Traceparent":   []string{"00-trace"},
 	})
 
-	interceptor := (&Rest2RpcContext{cfg: defaultRest2RpcContextConfig.complete()}).Interceptor()
+	interceptor := (&OutgoingContext{cfg: defaultOutgoingContextConfig.complete()}).Interceptor()
 	cancel()
 	err := interceptor(mtx, "/example.api.v1.Hello/Say", nil, nil, fakeConn{protocol: "grpc", service: "svc"},
 		func(ctx context.Context, _ string, _, _ any, _ client.ClientConnInterface) error {
@@ -121,6 +121,38 @@ func TestRest2RpcContextPropagatesMCPHeaders(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 }
 
+func TestOutgoingContextSkipsNonTraceCarrier(t *testing.T) {
+	interceptor := (&OutgoingContext{cfg: defaultOutgoingContextConfig.complete()}).Interceptor()
+	called := false
+	err := interceptor(context.Background(), "/svc/Method", nil, nil, fakeConn{},
+		func(ctx context.Context, _ string, _, _ any, _ client.ClientConnInterface) error {
+			called = true
+			_, ok := metadata.FromOutgoingContext(ctx)
+			require.False(t, ok)
+			return nil
+		})
+	require.NoError(t, err)
+	require.True(t, called)
+}
+
+func TestOutgoingContextValueOverridesHeader(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/test", nil)
+	req.Header.Set("Authorization", "from-header")
+	rtx := rest.NewContext(req, httptest.NewRecorder())
+	t.Cleanup(rtx.Close)
+	rtx.SetUserValue("Authorization", "from-value")
+
+	interceptor := (&OutgoingContext{cfg: defaultOutgoingContextConfig.complete()}).Interceptor()
+	err := interceptor(rtx, "/svc/Method", nil, nil, fakeConn{},
+		func(ctx context.Context, _ string, _, _ any, _ client.ClientConnInterface) error {
+			md, ok := metadata.FromOutgoingContext(ctx)
+			require.True(t, ok)
+			require.Equal(t, []string{"from-value"}, md.Get("Authorization"))
+			return nil
+		})
+	require.NoError(t, err)
+}
+
 func TestInterceptorNamesAndConstructors(t *testing.T) {
 	constructors := []struct {
 		name string
@@ -128,6 +160,7 @@ func TestInterceptorNamesAndConstructors(t *testing.T) {
 	}{
 		{PanicInterceptorName, NewPanic}, {ValidateInterceptorName, NewValidateInterceptor},
 		{CycleChainInterceptorName, NewCycleChainInterceptor},
+		{OutgoingContextInterceptorName, NewOutgoingContext},
 	}
 	for _, tc := range constructors {
 		got, err := tc.fn()

@@ -18,7 +18,7 @@
     - [熔断降级](user-guide/interceptor-client-circuit-breaker.md)
     - [循环调用检测](user-guide/interceptor-client-cycle-chain.md)
     - [请求错误日志](user-guide/interceptor-client-errlog.md)
-    - [HTTP请求头转GRPC上下文](user-guide/interceptor-client-rest2grpc.md)
+    - [HTTP请求头转GRPC上下文](user-guide/interceptor-client-outgoing-context.md)
     - [慢日志](user-guide/interceptor-client-slowlog.md)
     - [请求参数校验](user-guide/interceptor-client-validate.md)
     - [panic日志](user-guide/interceptor-client-panic.md)

@@ -13,7 +13,9 @@ import (
 
 	"github.com/asjard/asjard/v2/core/logger"
 	"github.com/asjard/asjard/v2/core/status"
+	"github.com/asjard/asjard/v2/core/trace"
 	"github.com/asjard/asjard/v2/pkg/xprotojson"
+	"go.opentelemetry.io/otel/propagation"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/proto"
 )
@@ -55,6 +57,7 @@ var (
 			}
 		},
 	}
+	_ trace.TraceCarrier = (*Context)(nil)
 )
 
 // NewContext acquires a Context from the pool and initializes it with the given options.
@@ -71,6 +74,11 @@ func NewContext(r *http.Request, w http.ResponseWriter, options ...Option) *Cont
 		opt(c)
 	}
 	return c
+}
+
+// GetTraceCarrier exposes HTTP request headers for OpenTelemetry extract/inject.
+func (c *Context) GetTraceCarrier() propagation.TextMapCarrier {
+	return trace.HttpHeaderCarrier(c.Request().Header)
 }
 
 func (c *Context) Request() *http.Request {

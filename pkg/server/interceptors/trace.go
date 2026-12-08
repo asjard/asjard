@@ -76,6 +76,8 @@ func (t *Trace) Interceptor() server.UnaryServerInterceptor {
 		// Inject the new span context back into the carrier for downstream propagation.
 		t.propagator.Inject(tx, carrier)
 
+		// Keep protocol-specific contexts so downstream code can still type-assert
+		// (*rest.Context / *mcp.Context) for headers; only attach the span to the parent.
 		switch c := ctx.(type) {
 		case *rest.Context:
 			c.WithContext(trace.ContextWithSpanContext(c.Context(), trace.SpanContextFromContext(tx)))
@@ -87,7 +89,6 @@ func (t *Trace) Interceptor() server.UnaryServerInterceptor {
 			c.WithContext(trace.ContextWithSpanContext(c.Context(), trace.SpanContextFromContext(tx)))
 			return handler(c, req)
 		default:
-			// Pass the enriched context containing the span to the next handler.
 			return handler(trace.ContextWithRemoteSpanContext(tx, trace.SpanContextFromContext(tx)), req)
 		}
 	}

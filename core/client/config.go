@@ -26,7 +26,7 @@ type Config struct {
 var DefaultConfig = Config{
 	Timeout:             utils.JSONDuration{Duration: 60 * time.Second},
 	Loadbalance:         "localityRoundRobin",
-	BuiltInInterceptors: utils.JSONStrings{"panic", "rest2RpcContext", "errLog", "slowLog", "validate", "cycleChainInterceptor", "circuitBreaker"},
+	BuiltInInterceptors: utils.JSONStrings{"panic", "outgoingContext", "errLog", "slowLog", "validate", "cycleChainInterceptor", "circuitBreaker"},
 }
 
 // GetConfigWithProtocol retrieves the configuration for a specific protocol.
