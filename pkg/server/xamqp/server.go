@@ -36,6 +36,9 @@ type AmqpServer struct {
 	done   chan struct{}
 	reconn chan struct{}
 
+	// sessionCancel cancels background watchers/consumers belonging to the previous channel.
+	sessionCancel context.CancelFunc
+
 	svcs     []Handler    // Registered business logic handlers
 	tasks    atomic.Int32 // Counter for active processing tasks (for graceful shutdown)
 	stopping atomic.Bool
@@ -97,11 +100,16 @@ func (s *AmqpServer) Stop() {
 			close(s.done)
 		}
 	}
-	s.mu.RLock()
+	s.mu.Lock()
 	ch := s.ch
-	s.mu.RUnlock()
+	cancel := s.sessionCancel
+	s.sessionCancel = nil
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 	if ch != nil && !ch.IsClosed() {
-		ch.Close()
+		_ = ch.Close()
 	}
 	// Block until all in-flight messages are processed.
 	for {
@@ -193,29 +201,39 @@ func (s *AmqpServer) start() error {
 		return err
 	}
 
+	sessionCtx, sessionCancel := context.WithCancel(context.Background())
+
 	s.mu.Lock()
 	oldCh := s.ch
+	oldCancel := s.sessionCancel
 	s.conn = conn
 	s.ch = ch
+	s.sessionCancel = sessionCancel
 	s.mu.Unlock()
+
+	// Stop previous session watchers before closing the old channel.
+	if oldCancel != nil {
+		oldCancel()
+	}
 	if oldCh != nil && !oldCh.IsClosed() {
-		oldCh.Close()
+		_ = oldCh.Close()
 	}
 
+	// Only watch channel-level signals. Connection NotifyClose must NOT be
+	// registered per reconnect: amqp091 keeps those listeners until the
+	// connection itself closes, which leaks memory on channel-only reconnects.
+	// Connection drops also close the channel, so channelClosed is enough.
 	channelClosed := ch.NotifyClose(make(chan *amqp.Error, 1))
 	consumerCancelled := ch.NotifyCancel(make(chan string, 1))
-	connectionClosed, err := conn.NotifyClose(make(chan *amqp.Error, 1))
-	if err != nil {
-		ch.Close()
-		return err
-	}
-	s.watch(ch, channelClosed, connectionClosed, consumerCancelled)
+	s.watch(sessionCtx, ch, channelClosed, consumerCancelled)
 
-	r := ch.NotifyReturn(make(chan amqp.Return))
-	go s.notifyReturn(r)
+	r := ch.NotifyReturn(make(chan amqp.Return, 1))
+	go s.notifyReturn(sessionCtx, r)
 
 	// Apply Quality of Service (QoS) settings like PrefetchCount.
 	if err := ch.Qos(s.conf.PrefetchCount, s.conf.PrefetchSize, s.conf.Global); err != nil {
+		_ = ch.Close()
+		sessionCancel()
 		return err
 	}
 
@@ -228,7 +246,9 @@ func (s *AmqpServer) start() error {
 			if method.Handler == nil {
 				continue
 			}
-			if err := s.declareAndRun(ch, svc, method); err != nil {
+			if err := s.declareAndRun(sessionCtx, ch, svc, method); err != nil {
+				_ = ch.Close()
+				sessionCancel()
 				return err
 			}
 		}
@@ -236,11 +256,12 @@ func (s *AmqpServer) start() error {
 	return nil
 }
 
-//gocyclo:ignore
-func (s *AmqpServer) watch(ch *amqp.Channel, channelClosed, connectionClosed chan *amqp.Error, consumerCancelled chan string) {
+func (s *AmqpServer) watch(sessionCtx context.Context, ch *amqp.Channel, channelClosed chan *amqp.Error, consumerCancelled chan string) {
 	go func() {
 		select {
 		case <-s.done:
+			return
+		case <-sessionCtx.Done():
 			return
 		case err, ok := <-channelClosed:
 			if s.stopping.Load() || !s.isActiveChannel(ch) {
@@ -250,15 +271,6 @@ func (s *AmqpServer) watch(ch *amqp.Channel, channelClosed, connectionClosed cha
 				logger.Error("amqp channel closed, start reconnect", "err", err)
 			} else {
 				logger.Warn("amqp channel closed, start reconnect")
-			}
-		case err, ok := <-connectionClosed:
-			if s.stopping.Load() || !s.isActiveChannel(ch) {
-				return
-			}
-			if ok && err != nil {
-				logger.Error("amqp connection closed, start reconnect", "err", err)
-			} else {
-				logger.Warn("amqp connection closed, start reconnect")
 			}
 		case consumer, ok := <-consumerCancelled:
 			if s.stopping.Load() || !s.isActiveChannel(ch) {
@@ -280,7 +292,7 @@ func (s *AmqpServer) isActiveChannel(ch *amqp.Channel) bool {
 	return s.ch == ch
 }
 
-func (s *AmqpServer) declareAndRun(ch *amqp.Channel, svc Handler, method MethodDesc) error {
+func (s *AmqpServer) declareAndRun(sessionCtx context.Context, ch *amqp.Channel, svc Handler, method MethodDesc) error {
 	// Idempotently declare the queue.
 	queue, err := ch.QueueDeclare(method.Queue, method.Durable, method.AutoDelete, method.Exclusive, method.NoWait, method.Table)
 	if err != nil {
@@ -322,12 +334,12 @@ func (s *AmqpServer) declareAndRun(ch *amqp.Channel, svc Handler, method MethodD
 	if err != nil {
 		return err
 	}
-	go s.run(ch, msgs, svc, method)
+	go s.run(sessionCtx, ch, msgs, svc, method)
 	return nil
 }
 
 // run processes the message delivery stream for a specific queue.
-func (s *AmqpServer) run(ch *amqp.Channel, msgs <-chan amqp.Delivery, svc Handler, method MethodDesc) {
+func (s *AmqpServer) run(sessionCtx context.Context, ch *amqp.Channel, msgs <-chan amqp.Delivery, svc Handler, method MethodDesc) {
 	var workPool chan struct{}
 	if s.conf.PrefetchCount > 0 {
 		workPool = make(chan struct{}, s.conf.PrefetchCount)
@@ -338,36 +350,61 @@ func (s *AmqpServer) run(ch *amqp.Channel, msgs <-chan amqp.Delivery, svc Handle
 			s.requestReconnect()
 		}
 	}()
-	for msg := range msgs {
-		if workPool != nil {
-			workPool <- struct{}{}
-		}
-		go func(msg amqp.Delivery) {
-			s.tasks.Add(1)
-			defer func() {
-				s.tasks.Add(-1)
-				if workPool != nil {
-					<-workPool
-				}
-				if r := recover(); r != nil {
-					msg.Nack(false, true)
-				}
-			}()
-			// Execute business logic via the descriptor's handler.
-			// Success results in an Ack, failure results in an Nack
-			if _, err := method.Handler(NewContext(context.Background(), msg), svc, s.options.Interceptor); err == nil {
-				msg.Ack(false)
-			} else {
-				s.retry(msg, method)
+	for {
+		select {
+		case <-s.done:
+			return
+		case <-sessionCtx.Done():
+			return
+		case msg, ok := <-msgs:
+			if !ok {
+				return
 			}
-		}(msg)
+			if workPool != nil {
+				select {
+				case <-s.done:
+					return
+				case <-sessionCtx.Done():
+					return
+				case workPool <- struct{}{}:
+				}
+			}
+			go s.handleDelivery(workPool, msg, svc, method)
+		}
 	}
 }
 
-func (s *AmqpServer) notifyReturn(r chan amqp.Return) {
-	for msg := range r {
-		logger.Error("delivery msg returned",
-			"return", msg)
+func (s *AmqpServer) handleDelivery(workPool chan struct{}, msg amqp.Delivery, svc Handler, method MethodDesc) {
+	s.tasks.Add(1)
+	defer func() {
+		s.tasks.Add(-1)
+		if workPool != nil {
+			<-workPool
+		}
+		if r := recover(); r != nil {
+			_ = msg.Nack(false, true)
+		}
+	}()
+	if _, err := method.Handler(NewContext(context.Background(), msg), svc, s.options.Interceptor); err == nil {
+		_ = msg.Ack(false)
+	} else {
+		s.retry(msg, method)
+	}
+}
+
+func (s *AmqpServer) notifyReturn(sessionCtx context.Context, r <-chan amqp.Return) {
+	for {
+		select {
+		case <-s.done:
+			return
+		case <-sessionCtx.Done():
+			return
+		case msg, ok := <-r:
+			if !ok {
+				return
+			}
+			logger.Error("delivery msg returned", "return", msg)
+		}
 	}
 }
 
@@ -435,7 +472,15 @@ func (s *AmqpServer) retryPublish(msg amqp.Delivery, method MethodDesc, count, d
 	}
 	headers["x-delay"] = int64(delay)
 	headers[retryHeaderKey] = count + 1
-	if err := s.ch.Publish(method.RetryExchange, method.RetryRoute, false, false, amqp.Publishing{
+
+	s.mu.RLock()
+	ch := s.ch
+	s.mu.RUnlock()
+	if ch == nil || ch.IsClosed() {
+		_ = msg.Nack(false, true)
+		return
+	}
+	if err := ch.Publish(method.RetryExchange, method.RetryRoute, false, false, amqp.Publishing{
 		Headers:      headers,
 		Body:         msg.Body,
 		ContentType:  method.ContentType,
@@ -443,8 +488,8 @@ func (s *AmqpServer) retryPublish(msg amqp.Delivery, method MethodDesc, count, d
 	}); err != nil {
 		logger.Error("republish msg to retry queue fail",
 			"retry_exchange", method.RetryExchange, "retry_queue", method.RetryQueue, "err", err)
-		msg.Nack(false, true)
+		_ = msg.Nack(false, true)
 		return
 	}
-	msg.Ack(false)
+	_ = msg.Ack(false)
 }

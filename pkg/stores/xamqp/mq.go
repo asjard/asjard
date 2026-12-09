@@ -159,13 +159,28 @@ func (c *ClientManager) Start() error {
 func (c *ClientManager) Stop() {
 	c.clients.Range(func(key, value any) bool {
 		conn, ok := value.(*ClientConn)
-		if ok && !conn.conn.IsClosed() {
-			logger.Debug("amqp close", "client", conn.name)
-			close(conn.done) // Stop the keepalive goroutine
-			c.clients.Delete(key)
+		if !ok {
+			return true
 		}
+		logger.Debug("amqp close", "client", conn.name)
+		conn.close()
+		c.clients.Delete(key)
 		return true
 	})
+}
+
+// close stops keepalive and closes the underlying AMQP connection.
+func (c *ClientConn) close() {
+	c.cm.Lock()
+	defer c.cm.Unlock()
+	select {
+	case <-c.done:
+	default:
+		close(c.done)
+	}
+	if c.conn != nil && !c.conn.IsClosed() {
+		_ = c.conn.Close()
+	}
 }
 
 // newClients establishes new physical connections for each configuration provided.
@@ -313,7 +328,7 @@ func (c *ClientManager) watch(event *config.Event) {
 		}
 		if !exist {
 			conn := value.(*ClientConn)
-			close(conn.done)
+			conn.close()
 			c.clients.Delete(key)
 		}
 		return true
