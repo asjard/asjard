@@ -109,7 +109,6 @@ var (
 	sources       []*Source
 	sourcesMu     sync.RWMutex
 	configmanager *ConfigManager
-	readDefaults  = &Options{delimiter: constant.DefaultDelimiter}
 )
 
 // Initialize the global ConfigManager instance.
@@ -331,13 +330,13 @@ func (m *ConfigManager) delConfig(key string) {
 }
 
 // getValue retrieves a value with support for fallback keys and dynamic type casting.
-func (m *ConfigManager) getValue(key string, opts *Options) any {
+func (m *ConfigManager) getValue(key string, opts *Options) (any, error) {
 	if opts != nil && opts.watch != nil {
 		m.listener.watch(key, opts.watch)
 	}
 	value, ok := m.getConfigByChain(key, opts.keys)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	return m.getValueWithOptions(value.Value, opts)
 }
@@ -355,7 +354,7 @@ func (m *ConfigManager) removeListener(key string) {
 }
 
 // getValueByPrefix supports resolving keys where the prefix itself might be a dynamic parameter.
-func (m *ConfigManager) getValueByPrefix(prefix string, opts *Options) map[string]any {
+func (m *ConfigManager) getValueByPrefix(prefix string, opts *Options) (map[string]any, error) {
 	valuePrefix := ""
 	if ok, value := m.valueIsParam(GetString(prefix, "")); ok {
 		valuePrefix = value
@@ -377,7 +376,7 @@ func (m *ConfigManager) getValueByPrefix(prefix string, opts *Options) map[strin
 }
 
 // getValueWithPrefix recursively resolves values matching a prefix, including parameter redirection.
-func (m *ConfigManager) getValueWithPrefix(prefix string, opts *Options) map[string]any {
+func (m *ConfigManager) getValueWithPrefix(prefix string, opts *Options) (map[string]any, error) {
 	out := make(map[string]any)
 	var configs map[string]*Value
 	if len(opts.keys) == 0 {
@@ -389,15 +388,31 @@ func (m *ConfigManager) getValueWithPrefix(prefix string, opts *Options) map[str
 		configs = m.getConfigsWithPrefixs(prefixes...)
 	}
 	for key, value := range configs {
-		if ok, pv := m.valueIsParam(cast.ToString(value.Value)); ok && m.getValue(pv, opts) == nil {
-			for k, v := range m.getValueWithPrefix(pv, opts) {
-				out[key+"."+k] = v
+		if ok, pv := m.valueIsParam(cast.ToString(value.Value)); ok {
+			val, err := m.getValue(pv, opts)
+			if err != nil {
+				return nil, err
+			}
+			if val != nil {
+				out[key] = val
+			} else {
+				vals, err := m.getValueWithPrefix(pv, opts)
+				if err != nil {
+					return nil, err
+				}
+				for k, v := range vals {
+					out[key+"."+k] = v
+				}
 			}
 		} else {
-			out[key] = m.getValueWithOptions(value.Value, opts)
+			val, err := m.getValueWithOptions(value.Value, opts)
+			if err != nil {
+				return nil, err
+			}
+			out[key] = val
 		}
 	}
-	return out
+	return out, nil
 }
 
 // valueIsParam checks if a string is a variable placeholder like ${key}.
@@ -409,19 +424,20 @@ func (m *ConfigManager) valueIsParam(value string) (bool, string) {
 }
 
 // getValueWithOptions handles post-retrieval processing: manual decryption, parameter rendering, and auto-decryption.
-func (m *ConfigManager) getValueWithOptions(value any, opts *Options) any {
-	// 1. Manual Decryption: Triggered if Options specify a cipher.
+func (m *ConfigManager) getValueWithOptions(value any, opts *Options) (any, error) {
+	// Manual Decryption: Triggered if Options specify a cipher.
 	if opts.cipher {
 		decryptedValue, err := security.Decrypt(cast.ToString(value), security.WithCipherName(opts.cipherName))
 		if err != nil {
 			logger.Error("decrypt fail", "value", value, "cipher", opts.cipherName, "err", err.Error())
+			return nil, err
 		} else {
 			value = decryptedValue
 		}
 	}
 	valueStr, ok := value.(string)
 	if ok {
-		// 2. Dynamic Parameter Rendering: Recursively resolves ${placeholder} within values.
+		// Dynamic Parameter Rendering: Recursively resolves ${placeholder} within values.
 		if configParamCompile.MatchString(valueStr) {
 			for _, matchKey := range configParamCompile.FindAllString(valueStr, -1) {
 				k1 := strings.Split(matchKey, "${")
@@ -433,7 +449,7 @@ func (m *ConfigManager) getValueWithOptions(value any, opts *Options) any {
 				}
 			}
 		}
-		// 3. Auto-Decryption: Identifies 'encrypted_' prefix and resolves automatically using the internal security module.
+		// Auto-Decryption: Identifies 'encrypted_' prefix and resolves automatically using the internal security module.
 		if !opts.disableAutoDecryptValue && strings.HasPrefix(valueStr, ValueEncryptFlag) {
 			kv := strings.Split(valueStr, ValueEncryptSplitSymbol)
 			cn := ""
@@ -448,6 +464,7 @@ func (m *ConfigManager) getValueWithOptions(value any, opts *Options) any {
 				dv, err := security.Decrypt(ev, security.WithCipherName(cn))
 				if err != nil {
 					logger.Error("decrypt fail", value, ev, "cipher", cn, "err", err)
+					return nil, err
 				} else {
 					valueStr = dv
 				}
@@ -456,7 +473,7 @@ func (m *ConfigManager) getValueWithOptions(value any, opts *Options) any {
 
 		value = valueStr
 	}
-	return value
+	return value, nil
 }
 
 // setValue processes a value (including encryption) and pushes it to target sources.
@@ -519,13 +536,6 @@ func (m *ConfigManager) disconnect() {
 	}
 }
 
-func getReadOptions(opts []Option) *Options {
-	if len(opts) == 0 {
-		return readDefaults
-	}
-	return GetOptions(opts...)
-}
-
 // Set adds or updates a configuration in local memory or a remote config center.
 func Set(key string, value any, opts ...Option) error {
 	return configmanager.setValue(key, value, GetOptions(opts...))
@@ -533,17 +543,25 @@ func Set(key string, value any, opts ...Option) error {
 
 // Get retrieves a configuration with automatic decryption and parameter resolution.
 func Get(key string, options *Options) any {
-	return configmanager.getValue(key, options)
+	val, err := configmanager.getValue(key, options)
+	if err != nil {
+		return nil
+	}
+	return val
 }
 
 // GetWithPrefix retrieves configurations by prefix. Keys in the resulting map are properties-formatted.
 func GetWithPrefix(prefixKey string, opts ...Option) map[string]any {
-	return configmanager.getValueByPrefix(prefixKey, getReadOptions(opts))
+	val, err := configmanager.getValueByPrefix(prefixKey, GetOptions(opts...))
+	if err != nil {
+		return map[string]any{}
+	}
+	return val
 }
 
 // GetString retrieves a string value with a fallback default. Supports case transformation via Options.
 func GetString(key string, defaultValue string, opts ...Option) string {
-	options := getReadOptions(opts)
+	options := GetOptions(opts...)
 	v := Get(key, options)
 	if v == nil {
 		return defaultValue
@@ -563,7 +581,7 @@ func GetString(key string, defaultValue string, opts ...Option) string {
 
 // GetStrings retrieves a slice of strings using a configurable delimiter (default is ',').
 func GetStrings(key string, defaultValue []string, opts ...Option) []string {
-	options := getReadOptions(opts)
+	options := GetOptions(opts...)
 	v := Get(key, options)
 	if v == nil {
 		return defaultValue
@@ -577,7 +595,7 @@ func GetStrings(key string, defaultValue []string, opts ...Option) []string {
 
 // GetByte retrieves a value as a byte slice.
 func GetByte(key string, defaultValue []byte, opts ...Option) []byte {
-	options := getReadOptions(opts)
+	options := GetOptions(opts...)
 	v := Get(key, options)
 	if v == nil {
 		return defaultValue
@@ -591,7 +609,7 @@ func GetByte(key string, defaultValue []byte, opts ...Option) []byte {
 
 // GetBool converts various representations (true, 1, yes, on) to a boolean.
 func GetBool(key string, defaultValue bool, opts ...Option) bool {
-	v := Get(key, getReadOptions(opts))
+	v := Get(key, GetOptions(opts...))
 	if v == nil {
 		return defaultValue
 	}
@@ -601,7 +619,7 @@ func GetBool(key string, defaultValue bool, opts ...Option) bool {
 
 // GetBools retrieves a slice of booleans from a delimited string.
 func GetBools(key string, defaultValue []bool, opts ...Option) []bool {
-	options := getReadOptions(opts)
+	options := GetOptions(opts...)
 	v := Get(key, options)
 	if v == nil {
 		return defaultValue
@@ -620,7 +638,7 @@ func GetBools(key string, defaultValue []bool, opts ...Option) []bool {
 
 // GetInt retrieves a value and casts it to an integer.
 func GetInt(key string, defaultValue int, opts ...Option) int {
-	v := Get(key, getReadOptions(opts))
+	v := Get(key, GetOptions(opts...))
 	if v == nil {
 		return defaultValue
 	}
@@ -633,7 +651,7 @@ func GetInt(key string, defaultValue int, opts ...Option) int {
 
 // GetInts retrieves a slice of integers from a delimited string.
 func GetInts(key string, defaultValue []int, opts ...Option) []int {
-	options := getReadOptions(opts)
+	options := GetOptions(opts...)
 	v := Get(key, options)
 	if v == nil {
 		return defaultValue
@@ -655,7 +673,7 @@ func GetInts(key string, defaultValue []int, opts ...Option) []int {
 
 // GetInt64 retrieves a value as an int64.
 func GetInt64(key string, defaultValue int64, opts ...Option) int64 {
-	v := Get(key, getReadOptions(opts))
+	v := Get(key, GetOptions(opts...))
 	if v == nil {
 		return defaultValue
 	}
@@ -668,7 +686,7 @@ func GetInt64(key string, defaultValue int64, opts ...Option) int64 {
 
 // GetInt64s retrieves a slice of int64s.
 func GetInt64s(key string, defaultValue []int64, opts ...Option) []int64 {
-	options := getReadOptions(opts)
+	options := GetOptions(opts...)
 	v := Get(key, options)
 	if v == nil {
 		return defaultValue
@@ -690,7 +708,7 @@ func GetInt64s(key string, defaultValue []int64, opts ...Option) []int64 {
 
 // GetInt32 retrieves a value as an int32.
 func GetInt32(key string, defaultValue int32, opts ...Option) int32 {
-	v := Get(key, getReadOptions(opts))
+	v := Get(key, GetOptions(opts...))
 	if v == nil {
 		return defaultValue
 	}
@@ -703,7 +721,7 @@ func GetInt32(key string, defaultValue int32, opts ...Option) int32 {
 
 // GetInt32s retrieves a slice of int32s.
 func GetInt32s(key string, defaultValue []int32, opts ...Option) []int32 {
-	options := getReadOptions(opts)
+	options := GetOptions(opts...)
 	v := Get(key, options)
 	if v == nil {
 		return defaultValue
@@ -725,7 +743,7 @@ func GetInt32s(key string, defaultValue []int32, opts ...Option) []int32 {
 
 // GetFloat64 retrieves a value as a float64.
 func GetFloat64(key string, defaultValue float64, opts ...Option) float64 {
-	v := Get(key, getReadOptions(opts))
+	v := Get(key, GetOptions(opts...))
 	if v == nil {
 		return defaultValue
 	}
@@ -738,7 +756,7 @@ func GetFloat64(key string, defaultValue float64, opts ...Option) float64 {
 
 // GetFloat64s retrieves a slice of float64s.
 func GetFloat64s(key string, defaultValue []float64, opts ...Option) []float64 {
-	options := getReadOptions(opts)
+	options := GetOptions(opts...)
 	v := Get(key, options)
 	if v == nil {
 		return defaultValue
@@ -760,7 +778,7 @@ func GetFloat64s(key string, defaultValue []float64, opts ...Option) []float64 {
 
 // GetFloat32 retrieves a value as a float32.
 func GetFloat32(key string, defaultValue float32, opts ...Option) float32 {
-	v := Get(key, getReadOptions(opts))
+	v := Get(key, GetOptions(opts...))
 	if v == nil {
 		return defaultValue
 	}
@@ -773,7 +791,7 @@ func GetFloat32(key string, defaultValue float32, opts ...Option) float32 {
 
 // GetFloat32s retrieves a slice of float32s.
 func GetFloat32s(key string, defaultValue []float32, opts ...Option) []float32 {
-	options := getReadOptions(opts)
+	options := GetOptions(opts...)
 	v := Get(key, options)
 	if v == nil {
 		return defaultValue
@@ -795,7 +813,7 @@ func GetFloat32s(key string, defaultValue []float32, opts ...Option) []float32 {
 
 // GetDuration parses a string representation of time (e.g., "1h", "30s") into a time.Duration.
 func GetDuration(key string, defaultValue time.Duration, opts ...Option) time.Duration {
-	v := Get(key, getReadOptions(opts))
+	v := Get(key, GetOptions(opts...))
 	if v == nil {
 		return defaultValue
 	}
@@ -809,7 +827,7 @@ func GetDuration(key string, defaultValue time.Duration, opts ...Option) time.Du
 
 // GetTime parses a value into time.Time using the specified location in Options.
 func GetTime(key string, defaultValue time.Time, opts ...Option) time.Time {
-	options := getReadOptions(opts)
+	options := GetOptions(opts...)
 	v := Get(key, options)
 	if v == nil {
 		return defaultValue
@@ -823,12 +841,12 @@ func GetTime(key string, defaultValue time.Time, opts ...Option) time.Time {
 
 // Exist checks if a configuration key exists in the global store.
 func Exist(key string) bool {
-	return Get(key, readDefaults) != nil
+	return Get(key, GetOptions()) != nil
 }
 
 // GetAndUnmarshal retrieves a configuration string and deserializes it into the target pointer.
 func GetAndUnmarshal(key string, outPtr any, opts ...Option) error {
-	options := getReadOptions(opts)
+	options := GetOptions(opts...)
 	if options.unmarshaler != nil {
 		return options.unmarshaler.Unmarshal([]byte(GetString(key, "", opts...)), outPtr)
 	}
@@ -847,7 +865,7 @@ func GetAndYamlUnmarshal(key string, outPtr any, opts ...Option) error {
 
 // GetWithUnmarshal retrieves configurations by prefix and unmarshals the resulting object.
 func GetWithUnmarshal(prefix string, outPtr any, opts ...Option) error {
-	options := getReadOptions(opts)
+	options := GetOptions(opts...)
 	if options.unmarshaler != nil {
 		outByte, err := json.Marshal(getConfigMap(GetWithPrefix(prefix, opts...)))
 		if err != nil {
