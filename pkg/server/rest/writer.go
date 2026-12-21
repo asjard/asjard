@@ -7,7 +7,7 @@ import (
 
 	"github.com/asjard/asjard/v2/core/logger"
 	"github.com/asjard/asjard/v2/core/status"
-	"google.golang.org/protobuf/encoding/protojson"
+	"github.com/asjard/asjard/v2/pkg/xprotojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
 )
@@ -113,12 +113,13 @@ func writeJSON(c *Context, statusCode int, body proto.Message) error {
 	c.w.Header().Set("Content-Type", MIME_JSON)
 	c.w.WriteHeader(statusCode)
 
-	// Marshal using protojson to ensure Protobuf field names and empty values
-	// are handled according to .proto definitions.
-	b, err := protojson.MarshalOptions{
+	// Marshal with xprotojson to ensure Protobuf field names and empty values
+	// are handled according to .proto definitions. Messages with generated
+	// codecs are encoded without reflection.
+	b, err := xprotojson.Marshal(body, xprotojson.MarshalOptions{
 		UseProtoNames:   true, // Use snake_case from .proto files.
 		EmitUnpopulated: true, // Include fields with default values (0, "", false).
-	}.Marshal(body)
+	})
 	if err != nil {
 		return err
 	}

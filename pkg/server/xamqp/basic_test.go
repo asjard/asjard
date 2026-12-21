@@ -25,7 +25,7 @@ func TestPublishOptions(t *testing.T) {
 }
 
 func TestContextBody(t *testing.T) {
-	c := Context{Context: context.Background(), task: amqp091.Delivery{Body: []byte("payload")}}
+	c := NewContext(context.Background(), amqp091.Delivery{Body: []byte("payload")})
 	require.Equal(t, []byte("payload"), c.Body())
 	require.NoError(t, c.Err())
 }

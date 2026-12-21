@@ -7,10 +7,10 @@ asjard:
     ## same as asjard.servers.interceptors
     # interceptors: ""
     ## builtin client interceptors
-    # builtInInterceptors: rest2RpcContext,cycleChainInterceptor,circuitBreaker
+    # builtInInterceptors: outgoingContext,cycleChainInterceptor,circuitBreaker
     ## or yaml list
     # builtInInterceptors:
-    #   - rest2RpcContext
+    #   - outgoingContext
     #   - cycleChainInterceptor
     #   - circuitBreaker
     ## cert file path, relative path to CONF_DIR/certs/

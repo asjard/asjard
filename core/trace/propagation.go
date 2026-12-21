@@ -2,8 +2,10 @@ package trace
 
 import (
 	"context"
+	"fmt"
+	"net/http"
+	"strings"
 
-	"github.com/asjard/asjard/v2/pkg/server/rest"
 	"go.opentelemetry.io/otel/propagation"
 	"google.golang.org/grpc/metadata"
 )
@@ -14,34 +16,51 @@ type MetadataCarrier struct {
 	md *metadata.MD
 }
 
-// HeaderCarrier implements propagation.TextMapCarrier for REST/HTTP requests.
-// It wraps the custom rest.Context to access HTTP headers.
-type HeaderCarrier struct {
-	*rest.Context
+// TraceCarrier is implemented by protocol contexts
+// (e.g. *rest.Context, *mcp.Context, *xamqp.Context)
+// that can expose an OpenTelemetry text-map carrier for extract/inject.
+type TraceCarrier interface {
+	GetTraceCarrier() propagation.TextMapCarrier
 }
 
-// Ensure HeaderCarrier strictly follows the OpenTelemetry interface at compile time.
-var _ propagation.TextMapCarrier = &HeaderCarrier{}
+// TextMapCarrier adapts any propagation.TextMapCarrier for NewTraceCarrier callers.
+type TextMapCarrier struct {
+	carrier propagation.TextMapCarrier
+}
 
-// NewTraceCarrier is a factory function that detects the context type (REST vs gRPC)
-// and returns the appropriate carrier for trace propagation.
+// HttpHeaderCarrier adapts net/http.Header as a propagation.TextMapCarrier.
+// The underlying header map must be non-nil before Set is called.
+type HttpHeaderCarrier http.Header
+
+// AnyMapCarrier adapts map[string]any as a propagation.TextMapCarrier
+// (e.g. AMQP message headers). The underlying map must be non-nil before Set.
+type AnyMapCarrier map[string]any
+
+// Ensure carriers strictly follow the OpenTelemetry interface at compile time.
+var (
+	_ propagation.TextMapCarrier = (*TextMapCarrier)(nil)
+	_ propagation.TextMapCarrier = (*MetadataCarrier)(nil)
+	_ propagation.TextMapCarrier = HttpHeaderCarrier(nil)
+	_ propagation.TextMapCarrier = AnyMapCarrier(nil)
+)
+
+// NewTraceCarrier detects the context type and returns a carrier for trace propagation.
+// Prefer TraceCarrier (REST/MCP/AMQP); otherwise use incoming gRPC metadata.
 func NewTraceCarrier(ctx context.Context) propagation.TextMapCarrier {
-	// If the context is a REST context, use the HTTP header carrier.
-	if rtx, ok := ctx.(*rest.Context); ok {
-		return &HeaderCarrier{rtx}
+	if carrier, ok := ctx.(TraceCarrier); ok {
+		return &TextMapCarrier{carrier: carrier.GetTraceCarrier()}
 	}
-	// If it's a gRPC context, extract incoming metadata.
+
 	md, ok := metadata.FromIncomingContext(ctx)
 	if ok {
 		return &MetadataCarrier{md: &md}
 	}
-	// Fallback to an empty metadata carrier if no headers are present.
 	return &MetadataCarrier{md: &metadata.MD{}}
 }
 
-// --- MetadataCarrier Implementation (gRPC) ---
+// --- MetadataCarrier (gRPC) ---
 
-// Get retrieves a value from gRPC metadata for a given trace key (e.g., "traceparent").
+// Get retrieves a value from gRPC metadata for a given trace key (e.g. "traceparent").
 func (c *MetadataCarrier) Get(key string) string {
 	values := c.md.Get(key)
 	if len(values) == 0 {
@@ -64,29 +83,95 @@ func (c *MetadataCarrier) Keys() []string {
 	return out
 }
 
-// --- HeaderCarrier Implementation (REST/HTTP) ---
+// --- TextMapCarrier ---
 
-// Get retrieves a value from HTTP Request headers.
-func (c *HeaderCarrier) Get(key string) string {
-	value := c.Header(key)
-	if len(value) == 0 {
+// Get delegates to the wrapped carrier.
+func (c *TextMapCarrier) Get(key string) string {
+	if c == nil || c.carrier == nil {
 		return ""
 	}
-	return value
+	return c.carrier.Get(key)
 }
 
-// Set adds a trace header to the outgoing HTTP request.
-func (c *HeaderCarrier) Set(key string, value string) {
-	c.Request().Header.Set(key, value)
-}
-
-// Keys identifies all header keys present in the HTTP request.
-func (c *HeaderCarrier) Keys() []string {
-	headers := c.Headers()
-	out := make([]string, 0, len(headers))
-	for key := range headers {
-		out = append(out, key)
+// Set delegates to the wrapped carrier.
+func (c *TextMapCarrier) Set(key string, value string) {
+	if c == nil || c.carrier == nil {
+		return
 	}
-	// Note: Returns out to properly list keys found.
-	return out
+	c.carrier.Set(key, value)
+}
+
+// Keys delegates to the wrapped carrier.
+func (c *TextMapCarrier) Keys() []string {
+	if c == nil || c.carrier == nil {
+		return nil
+	}
+	return c.carrier.Keys()
+}
+
+// --- HttpHeaderCarrier (HTTP headers) ---
+
+// Get retrieves a header value (case-insensitive).
+func (c HttpHeaderCarrier) Get(key string) string {
+	return http.Header(c).Get(key)
+}
+
+// Set writes a header value. Panics if the underlying map is nil.
+func (c HttpHeaderCarrier) Set(key, value string) {
+	http.Header(c).Set(key, value)
+}
+
+// Keys returns the canonical header names present in the map.
+func (c HttpHeaderCarrier) Keys() []string {
+	keys := make([]string, 0, len(c))
+	for k := range c {
+		keys = append(keys, k)
+	}
+	return keys
+}
+
+// --- AnyMapCarrier (AMQP-style headers) ---
+
+// Get returns the string form of a header value. Lookup is case-insensitive.
+func (c AnyMapCarrier) Get(key string) string {
+	if c == nil {
+		return ""
+	}
+	if v, ok := c[key]; ok {
+		return anyToString(v)
+	}
+	for k, v := range c {
+		if strings.EqualFold(k, key) {
+			return anyToString(v)
+		}
+	}
+	return ""
+}
+
+// Set stores a string header value using the provided key.
+func (c AnyMapCarrier) Set(key, value string) {
+	c[key] = value
+}
+
+// Keys returns all header names present in the map.
+func (c AnyMapCarrier) Keys() []string {
+	keys := make([]string, 0, len(c))
+	for k := range c {
+		keys = append(keys, k)
+	}
+	return keys
+}
+
+func anyToString(v any) string {
+	if v == nil {
+		return ""
+	}
+	switch t := v.(type) {
+	case string:
+		return t
+	case []byte:
+		return string(t)
+	default:
+		return fmt.Sprint(t)
+	}
 }

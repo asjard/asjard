@@ -11,7 +11,7 @@ import (
 const (
 	// Framework identity and versioning.
 	Framework        = "asjard"
-	FrameworkVersion = "v2.0.0"
+	FrameworkVersion = "v2.1.0"
 	FrameworkGithub  = "https://github.com/asjard/asjard"
 
 	// Delimiters for data processing.
@@ -91,7 +91,7 @@ const (
 	ConfigInterceptorClientCircuitBreakerMethodPrefix      = "asjard.interceptors.client.circuitBreaker.methods"
 	ConfigInterceptorClientCircuitBreakerWithServicePrefix = "asjard.interceptors.client.circuitBreaker.services.%s"
 	ConfigInterceptorClientCircuitBreakerWithMethodPrefix  = "asjard.interceptors.client.circuitBreaker.methods.%s"
-	ConfigInterceptorClientRest2RpcContextPrefix           = "asjard.interceptors.client.rest2RpcContext"
+	ConfigInterceptorClientOutgoingContextPrefix           = "asjard.interceptors.client.outgoingContext"
 	ConfigInterceptorClientSlowLogPrefix                   = "asjard.interceptors.client.slowLog"
 	ConfigInterceptorClientErrLogPrefix                    = "asjard.interceptors.client.errLog"
 	ConfigInterceptorServerAccessLogPrefix                 = "asjard.interceptors.server.accessLog"

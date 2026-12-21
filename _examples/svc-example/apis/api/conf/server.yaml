@@ -4,6 +4,9 @@ asjard:
       enabled: true
       addresses:
         listen: 0.0.0.0:9${asjard.service.instance.systemCode}
+    amqp:
+      enabled: true
+      clientName: default
     rest:
       enabled: true
       openapi:

@@ -211,7 +211,7 @@ func (s *RestServer) addRouterHandler(method string, methodDesc MethodDesc, svc 
 func (s *RestServer) newHandler(methodHandler methodHandler, svc Handler, writerName string) http.Handler {
 	writer := GetWriter(writerName)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cc := NewContext(r, w, WithErrPage(s.conf.Doc.ErrPage), WithWriter(writer))
+		cc := NewContext(r, w, WithErrPage(s.conf.Doc.ErrPage), WithWriter(writer), WithMaxRequestBodySize(s.conf.Options.MaxRequestBodySize))
 		reply, err := methodHandler(cc, svc, s.interceptor)
 		cc.WriteData(reply, err)
 	})
@@ -221,7 +221,7 @@ func (s *RestServer) newHandler(methodHandler methodHandler, svc Handler, writer
 func (s *RestServer) newNoInterceptorHandler(methodHandler methodHandler, svc Handler, writerName string) http.Handler {
 	writer := GetWriter(writerName)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cc := NewContext(r, w, WithErrPage(s.conf.Doc.ErrPage), WithWriter(writer))
+		cc := NewContext(r, w, WithErrPage(s.conf.Doc.ErrPage), WithWriter(writer), WithMaxRequestBodySize(s.conf.Options.MaxRequestBodySize))
 		reply, err := methodHandler(cc,
 			svc,
 			s.emptyInterceptor)

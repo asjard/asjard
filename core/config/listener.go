@@ -72,9 +72,13 @@ func (l *Listener) watch(key string, opt *watchOptions) {
 }
 
 // remove unregisters all callbacks associated with a specific key or pattern string.
+// Prefix watches register under pattern key+".*", so both entries are cleared.
 func (l *Listener) remove(key string) {
 	l.callbacks.Delete(key)
 	l.matchCallbacks.Delete(key)
+	if key != "" {
+		l.matchCallbacks.Delete(key + ".*")
+	}
 }
 
 // notify distributes a configuration event to all relevant subscribers.

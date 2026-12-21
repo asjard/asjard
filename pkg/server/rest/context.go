@@ -13,8 +13,10 @@ import (
 
 	"github.com/asjard/asjard/v2/core/logger"
 	"github.com/asjard/asjard/v2/core/status"
+	"github.com/asjard/asjard/v2/core/trace"
+	"github.com/asjard/asjard/v2/pkg/xprotojson"
+	"go.opentelemetry.io/otel/propagation"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -41,8 +43,9 @@ type Context struct {
 	um         sync.RWMutex
 	userValues map[any]any
 
-	errPage string
-	writer  Writer
+	errPage            string
+	writer             Writer
+	maxRequestBodySize int64
 }
 
 // contextPool implements Object Pooling to reduce GC overhead by reusing Context objects.
@@ -54,6 +57,7 @@ var (
 			}
 		},
 	}
+	_ trace.TraceCarrier = (*Context)(nil)
 )
 
 // NewContext acquires a Context from the pool and initializes it with the given options.
@@ -70,6 +74,11 @@ func NewContext(r *http.Request, w http.ResponseWriter, options ...Option) *Cont
 		opt(c)
 	}
 	return c
+}
+
+// GetTraceCarrier exposes HTTP request headers for OpenTelemetry extract/inject.
+func (c *Context) GetTraceCarrier() propagation.TextMapCarrier {
+	return trace.HttpHeaderCarrier(c.Request().Header)
 }
 
 func (c *Context) Request() *http.Request {
@@ -351,16 +360,21 @@ func (c *Context) ReadJsonBodyToEntity(entity proto.Message) error {
 	if ok := strings.Contains(c.Header("Content-Type"), MIME_JSON); !ok {
 		return nil
 	}
-	b, err := io.ReadAll(c.r.Body)
+	body := c.r.Body
+	if c.maxRequestBodySize > 0 {
+		body = http.MaxBytesReader(c.w, body, c.maxRequestBodySize)
+	}
+	b, err := io.ReadAll(body)
 	if err != nil {
-		logger.L(c.Context()).Error("read body fail", "err")
+		logger.L(c.Context()).Error("read body fail", "err", err)
+		return status.Errorf(codes.InvalidArgument, "read body fail: %v", err)
 	}
 	if len(b) == 0 {
 		return nil
 	}
 	c.r.Body.Close()
 	c.r.Body = io.NopCloser(bytes.NewReader(b))
-	if err := protojson.Unmarshal(b, entity); err != nil {
+	if err := xprotojson.Unmarshal(b, entity); err != nil {
 		return status.Errorf(codes.InvalidArgument, "read body params to entity fail: %v", err)
 	}
 	return nil

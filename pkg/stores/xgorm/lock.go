@@ -94,16 +94,19 @@ func (l Lock) KeepAlive(ctx context.Context, key, threadId string, expiresIn tim
 
 // cleanUp periodically removes expired records from the database to prevent the table from growing
 // indefinitely and to allow abandoned locks to be re-acquired.
+// NewLock should be called once per process for a given DB; each call starts one cleanup goroutine.
 func (l Lock) cleanUp() {
-	for _ = range time.After(time.Second) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for range ticker.C {
 		db, err := DB(context.Background(), l.options...)
-		if err == nil {
-			if err := db.Where("expires_at<?", time.Now()).
-				Delete(&Lock{}).Error; err != nil {
-				logger.Error("gorm lock clean up fail", "err", err)
-			}
-		} else {
+		if err != nil {
 			logger.Error("gorm lock clean up get db fail", "err", err)
+			continue
+		}
+		if err := db.Where("expires_at<?", time.Now()).
+			Delete(&Lock{}).Error; err != nil {
+			logger.Error("gorm lock clean up fail", "err", err)
 		}
 	}
 }

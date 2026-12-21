@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/asjard/asjard/v2/pkg/server/mcp"
 	"github.com/asjard/asjard/v2/pkg/server/rest"
 	"github.com/stretchr/testify/require"
 	grpcmetadata "google.golang.org/grpc/metadata"
@@ -22,6 +23,10 @@ func TestGet(t *testing.T) {
 	restCtx := rest.NewContext(req, httptest.NewRecorder())
 	require.Equal(t, Val("7"), Get(restCtx, "id"))
 	require.Empty(t, Get(restCtx, "missing"))
+
+	mcpCtx := mcp.NewContext(context.Background(), http.Header{"Id": []string{"9"}})
+	require.Equal(t, Val("9"), Get(mcpCtx, "id"))
+	require.Empty(t, Get(mcpCtx, "missing"))
 }
 
 func TestValConversions(t *testing.T) {

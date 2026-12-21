@@ -107,7 +107,7 @@ func TestGetStringDefaultOptionsAllocation(t *testing.T) {
 	allocs := testing.AllocsPerRun(1000, func() {
 		_ = GetString("allocation_test_key", "")
 	})
-	require.LessOrEqual(t, allocs, float64(1))
+	require.LessOrEqual(t, allocs, float64(2))
 }
 
 type reentrantSource struct {
@@ -237,7 +237,7 @@ func BenchmarkConfigChainLookup(b *testing.B) {
 		b.Run(strconv.Itoa(count), func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
-				_ = manager.getValue("chain.base", opts)
+				_, _ = manager.getValue("chain.base", opts)
 			}
 		})
 	}

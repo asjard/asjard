@@ -174,12 +174,20 @@ func (m *ClientManager) Stop() {
 }
 
 // newClients establishes new physical connections for each configuration provided.
+// Existing clients with the same name are closed before being replaced.
 func (m *ClientManager) newClients(clients map[string]*ClientConnConfig) error {
 	for name, cfg := range clients {
 		logger.Debug("connect to etcd", "name", name, "cfg", cfg)
 		client, err := m.newClient(name, cfg)
 		if err != nil {
 			return fmt.Errorf("connect to etcd '%s' fail: %v", name, err)
+		}
+		if old, ok := m.clients.Load(name); ok {
+			if conn, ok := old.(*ClientConn); ok && conn.client != nil {
+				if err := conn.client.Close(); err != nil {
+					logger.Error("close etcd client fail", "client", name, "err", err)
+				}
+			}
 		}
 		m.clients.Store(name, &ClientConn{
 			name:   name,
@@ -330,10 +338,16 @@ func (m *ClientManager) watch(event *config.Event) {
 	}
 	// Remove clients that are no longer present in the updated configuration.
 	m.clients.Range(func(key, value any) bool {
-		if _, ok := clients[key.(string)]; !ok {
-			logger.Debug("delete etcd client", "client", key)
-			m.clients.Delete(key)
+		if _, ok := clients[key.(string)]; ok {
+			return true
 		}
+		logger.Debug("delete etcd client", "client", key)
+		if conn, ok := value.(*ClientConn); ok && conn.client != nil {
+			if err := conn.client.Close(); err != nil {
+				logger.Error("close etcd client fail", "client", key, "err", err)
+			}
+		}
+		m.clients.Delete(key)
 		return true
 	})
 }

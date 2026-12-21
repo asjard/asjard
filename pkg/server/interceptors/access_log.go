@@ -16,6 +16,12 @@ import (
 	"github.com/asjard/asjard/v2/utils"
 )
 
+// headerCarrier is satisfied by protocol contexts that expose HTTP-like headers
+// (e.g. *mcp.Context) without importing those packages here.
+type headerCarrier interface {
+	Headers() map[string][]string
+}
+
 const (
 	// AccessLogInterceptorName is the unique identifier for this interceptor.
 	AccessLogInterceptorName = "accessLog"
@@ -88,25 +94,23 @@ func (al *AccessLog) Interceptor() server.UnaryServerInterceptor {
 		fields = append(fields, []any{"protocol", info.Protocol}...)
 		fields = append(fields, []any{"full_method", info.FullMethod}...)
 
-		rtx, ok := ctx.(*rest.Context)
-		if ok {
+		if rtx, ok := ctx.(*rest.Context); ok {
 			fields = append(fields, []any{"header", rtx.Headers()}...)
 			fields = append(fields, []any{"method", string(rtx.Request().Method)}...)
 			fields = append(fields, []any{"path", string(rtx.Request().URL.String())}...)
+			ctx = rtx.Context()
+		} else if hctx, ok := ctx.(headerCarrier); ok {
+			fields = append(fields, []any{"header", hctx.Headers()}...)
 		}
 
 		//  Record post-execution metrics (latency, success, error details).
 		fields = append(fields, []any{"cost", time.Since(start).String()}...)
 		fields = append(fields, []any{"req", req}...)
 		fields = append(fields, []any{"success", err == nil}...)
-		fields = append(fields, []any{"err", err}...)
-
-		if ok {
-			ctx = rtx.Context()
-		}
 
 		//  Output to log. Errors use Error level; successful requests use Info level.
 		if err != nil {
+			fields = append(fields, []any{"err", err}...)
 			al.logger.L(ctx).Error("access log", fields...)
 		} else {
 			al.logger.L(ctx).Info("access log", fields...)
@@ -143,8 +147,9 @@ func (al *AccessLog) loadAndWatch() error {
 	if err := al.load(); err != nil {
 		return err
 	}
-	// Watch for configuration changes in real-time.
+	// Watch accessLog and parent logger (incl. desensitize) for real-time updates.
 	config.AddPatternListener("asjard.logger.accessLog.*", al.watch)
+	config.AddPrefixListener("asjard.logger.desensitize", al.watch)
 	return nil
 }
 

@@ -26,7 +26,7 @@ type UnaryClientInterceptor func(ctx context.Context, method string, req, reply 
 - [熔断降级](interceptor-client-circuit-breaker.md)
 - [循环调用检测](interceptor-client-cycle-chain.md)
 - [请求错误日志](interceptor-client-errlog.md)
-- [HTTP请求头转GRPC上下文](inteceptor-client-rest2grpc.md)
+- [HTTP请求头转GRPC上下文](interceptor-client-outgoing-context.md)
 - [慢日志](inteceptor-client-slowlog.md)
 - [请求参数校验](inteceptor-client-validate.md)
 - [panic日志](inteceptor-client-panic.md)
@@ -40,7 +40,7 @@ asjard:
     ## 全局通用协议无关拦截器
     # interceptors: ""
     ## 全局内建默认拦截器
-    # builtInInterceptors: panic,rest2RpcContext,validate,errLog,slowLog,cycleChainInterceptor
+    # builtInInterceptors: panic,outgoingContext,validate,errLog,slowLog,cycleChainInterceptor
     ## 指定协议的配置
     grpc:
       ## grpc的拦截器

@@ -103,13 +103,14 @@ func (c *cache) isAvailable(options *Options) bool {
 }
 
 // addListener registers a callback to be notified when services matching the criteria are added/removed.
+// A watch name identifies a single listener; re-registering the same name replaces the previous one.
 func (c *cache) addListener(options *Options) {
 	if options.watchName != "" && options.watch != nil {
 		c.lm.Lock()
-		c.listeners[options.watchName] = append(c.listeners[options.watchName], &listener{
+		c.listeners[options.watchName] = []*listener{{
 			options:  options,
 			callback: options.watch,
-		})
+		}}
 		c.lm.Unlock()
 	}
 }

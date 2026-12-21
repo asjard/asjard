@@ -44,10 +44,18 @@ func TestCacheLifecycleAndListeners(t *testing.T) {
 	require.Len(t, events, 1)
 	require.Equal(t, EventTypeUpdate, events[0].Type)
 
+	// Re-registering the same watch name replaces the previous listener.
+	var replaced int
+	c.addListener(NewOptions([]Option{WithServiceName("api"), WithWatch("watch", func(*Event) {
+		replaced++
+	})}))
+	c.update([]*Instance{instance})
+	require.Equal(t, 1, replaced)
+	require.Len(t, events, 1)
+
 	c.delete(instance)
 	require.False(t, c.isAvailable(options))
-	require.Len(t, events, 2)
-	require.Equal(t, EventTypeDelete, events[1].Type)
+	require.Equal(t, 2, replaced)
 	c.removeListener("watch")
 	require.NotContains(t, c.listeners, "watch")
 }
